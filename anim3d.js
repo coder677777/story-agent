@@ -27,7 +27,7 @@ export const VOCAB = {
     "reach", "hold_object", "think", "hands_on_head", "shiver", "turn_around", "sit_down", "stand_up", "sleep", "dance",
     "stare", "push_door", "hide_face", "tap_shoulder:<id>",
     "dance_hype", "dance_robot", "dance_shuffle", "dance_floss", "dance_wave", "dance_groove", "dance_spin", "dance_pop",
-    "laugh", "point_laugh", "facepalm", "shrug", "salute", "flex", "panic", "sneak"],
+    "laugh", "point_laugh", "facepalm", "shrug", "salute", "flex", "panic", "sneak", "dance_swipe", "dance_stage"],
   expressions: ["neutral", "happy", "smile", "sad", "crying", "shocked", "scared", "angry", "worried", "determined",
     "eyes_closed", "smirk", "proud", "confused", "tired"],
   holding: ["none", "ball", "thermos", "phone", "note", "flower", "box", "lantern", "ice_cream", "book", "cup", "key", "umbrella", "gift"],
@@ -968,6 +968,34 @@ function animate(S, t, dur) {
       case "dance_groove": { const b2 = tt * 2 * PI; c.body.position.y += Math.abs(Math.sin(b2)) * 0.07; c.body.rotation.y = Math.sin(b2 / 2) * 0.25; c.spine.rotation.z = Math.sin(b2 / 2) * 0.09; R.rotation.x = -0.5 + Math.sin(b2) * 0.3; Lf.rotation.x = -0.5 - Math.sin(b2) * 0.3; R.rotation.z = 0.25; Lf.rotation.z = -0.25; c.neck.rotation.x += Math.abs(Math.sin(b2)) * 0.14; for (const l of c.legs) l.rotation.x = -Math.abs(Math.sin(b2)) * 0.15; if (expr === "neutral") expr = "smirk"; break; }
       case "dance_spin": { const cyc = (tt % 2) / 2; c.body.rotation.y = cyc < 0.5 ? ease(cyc * 2) * PI * 2 : 0; R.rotation.z = -1.4; Lf.rotation.z = 1.4; c.body.position.y += cyc < 0.5 ? Math.sin(cyc * 2 * PI) * 0.15 : 0; if (expr === "neutral") expr = "happy"; break; }
       case "dance_pop": { const k = Math.pow(Math.abs(Math.sin(tt * 2 * PI)), 6); c.body.position.y += k * 0.08; R.rotation.x = -0.6 - k * 0.6; Lf.rotation.x = -0.6 - k * 0.6; c.spine.rotation.x -= k * 0.1; c.neck.rotation.y = Math.sin(tt * PI) * 0.4; if (expr === "neutral") expr = "smirk"; break; }
+      // ----- the two moves from the reference meme, copied frame by frame
+      case "dance_swipe": { // arms take turns sweeping up across the face, about every 0.37 s, with a small twist and bounce
+        const per = 0.75, ph = (tt % per) / per, right = ph < 0.5, k = Math.sin((((ph % 0.5) / 0.5)) * PI);
+        const up = right ? R : Lf, low = right ? Lf : R, sgn = right ? 1 : -1;
+        up.rotation.x = -0.3 - 2.15 * k; up.rotation.z = sgn * 0.85 * k;
+        low.rotation.x = -0.35; low.rotation.z = -sgn * 0.18;
+        c.body.rotation.y = sgn * 0.2 * k; c.body.position.y += k * 0.05; c.spine.rotation.x -= 0.04 * k;
+        for (const l of c.legs) l.rotation.x = -0.08 * k;
+        if (expr === "neutral") expr = "happy"; break;
+      }
+      case "dance_stage": { // open hands thrown up beside the head, side to side every 0.3 s, then rolling fists at the chest
+        const tB = Math.min(dur * slow * 0.6, 1.9), step = 0.3;
+        const poseA = (n) => (n % 2 === 0 ? { lz: 2.75, lx: -0.55, rz: -0.55, rx: -0.65, lean: -0.15 } : { lz: 0.55, lx: -0.65, rz: -2.75, rx: -0.55, lean: 0.15 });
+        const n = Math.floor(tt / step), u = (tt % step) / step, snap = ease(Math.min(1, u * 2.4));
+        const a0 = poseA(n - 1), a1 = poseA(n);
+        let lz = lerp(a0.lz, a1.lz, snap), lx = lerp(a0.lx, a1.lx, snap), rz = lerp(a0.rz, a1.rz, snap), rx = lerp(a0.rx, a1.rx, snap), lean = lerp(a0.lean, a1.lean, snap);
+        let bob = Math.sin(u * PI) * 0.06, spx = 0, nkx = 0, by = 0;
+        const kb = ease(seg(tt, tB, tB + 0.25));
+        if (kb > 0) {
+          const w = tt * 2 * PI * 2.2;
+          lz = lerp(lz, -0.55, kb); rz = lerp(rz, 0.55, kb); lx = lerp(lx, -1.25 - Math.sin(w) * 0.28, kb); rx = lerp(rx, -1.25 + Math.sin(w) * 0.28, kb);
+          lean = lerp(lean, 0, kb); bob = lerp(bob, Math.abs(Math.sin(w)) * 0.05, kb); spx = 0.12 * kb; nkx = 0.25 * kb; by = Math.sin(w / 2) * 0.15 * kb;
+        }
+        Lf.rotation.z = lz; Lf.rotation.x = lx; R.rotation.z = rz; R.rotation.x = rx;
+        c.spine.rotation.z = lean; c.neck.rotation.z = -lean * 0.8; c.spine.rotation.x += spx; c.neck.rotation.x += nkx; c.body.rotation.y = by;
+        c.body.position.y += bob; for (const l of c.legs) l.rotation.x = -bob * 1.4;
+        if (expr === "neutral") expr = kb > 0.5 ? "eyes_closed" : "proud"; break;
+      }
       case "laugh": { const sh = Math.sin(tt * 22); R.rotation.x = -2.0; R.rotation.z = 0.6; c.spine.rotation.x += 0.2 + Math.abs(sh) * 0.06; c.body.position.y += Math.abs(sh) * 0.03; c.neck.rotation.x += 0.15; Lf.rotation.x = -0.5; Lf.rotation.z = -0.5; if (expr === "neutral") expr = "happy"; break; }
       case "point_laugh": { const sh = Math.sin(tt * 18); R.rotation.x = -1.5; Lf.rotation.x = -1.2; Lf.rotation.z = -0.9; c.spine.rotation.x += 0.12 + Math.abs(sh) * 0.06; c.body.position.y += Math.abs(sh) * 0.03; if (expr === "neutral") expr = "happy"; break; }
       case "facepalm": { const k = ease(seg(p, 0.1, 0.35)); R.rotation.x = -2.3 * k; R.rotation.z = 0.5 * k; c.neck.rotation.x += 0.35 * k; c.spine.rotation.x += 0.1 * k; if (expr === "neutral") expr = "tired"; break; }

@@ -1,8 +1,8 @@
 import {
   STYLES, TWEAKS, ideasPrompt, ideasFromPromptPrompt, scriptPrompt, nextPartPrompt, tweakPrompt, memeIdeasPrompt,
-} from "./prompts.js?v=1.8";
-import { setupVideo } from "./video.js?v=1.8";
-import { VOCAB } from "./anim3d.js?v=1.8";
+} from "./prompts.js?v=1.9";
+import { setupVideo } from "./video.js?v=1.9";
+import { VOCAB } from "./anim3d.js?v=1.9";
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -82,7 +82,7 @@ class KeyError extends Error { constructor() { super("Gemini rejected the API ke
 class QuotaError extends Error {}
 
 // ---------- activity log (saved in this browser so you can copy it for Claude)
-const VERSION = "1.8";
+const VERSION = "1.9";
 const LOG = LS.get("log", []);
 function log(msg, bad = false) {
   const line = `${new Date().toLocaleTimeString()}  ${bad ? "✗ " : ""}${msg}`;
@@ -448,8 +448,13 @@ async function getMemes(more = false) {
     const memes = await ask(memeIdeasPrompt({ topic, count: state.count, vocab: VOCAB, avoid: more ? avoid : [] }), { temperature: 1.0, title: "Coming up with memes…",
       unit: { re: /"caption"\s*:/g, label: "memes" },
       norm: (d) => {
-        const list = (Array.isArray(d.memes) ? d.memes : Array.isArray(d) ? d : []).filter((m) => m && m.caption && Array.isArray(m.shots) && m.shots.length)
-          .map((m) => ({ ...m, id: "m" + Math.random().toString(36).slice(2, 9) }));
+        let list = (Array.isArray(d.memes) ? d.memes : Array.isArray(d) ? d : []).filter((m) => m && m.caption && Array.isArray(m.shots) && m.shots.length)
+          .map((m) => ({ ...m, caption: String(m.caption).trim().replace(/\.$/, ""), id: "m" + Math.random().toString(36).slice(2, 9) }));
+        // keep captions short: drop anything over 16 words (unless that would leave almost nothing)
+        const words = (c) => c.split(/\s+/).filter(Boolean).length;
+        const short = list.filter((m) => words(m.caption) <= 16);
+        if (short.length >= Math.min(2, list.length)) list = short;
+        list.sort((m1, m2) => words(m1.caption) - words(m2.caption));
         if (!list.length) throw new Error("No memes came back. Press Try again.");
         return list;
       } });
