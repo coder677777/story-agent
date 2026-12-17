@@ -7,6 +7,7 @@
 <meta name="theme-color" content="#16171C">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
+@font-face { font-family: "Poppins"; font-weight: 600; src: url(fonts/Poppins-SemiBold-latin.woff2) format("woff2"); font-display: swap; }
 @font-face { font-family: "Poppins"; font-weight: 800; src: url(fonts/Poppins-ExtraBold.ttf) format("truetype"); font-display: swap; }
 @font-face { font-family: "Poppins"; font-weight: 900; src: url(fonts/Poppins-Black.ttf) format("truetype"); font-display: swap; }
 
@@ -87,6 +88,10 @@ input.text:focus, textarea:focus { border-color: #4A4F5E; outline: none; }
 /* ideas */
 .section-h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 40px 0 4px; }
 .section-h h2 { font-family: var(--display); font-weight: 800; font-size: 22px; margin: 0; }
+.meme-cap { font-family: var(--display); font-weight: 800; font-size: 17px; line-height: 1.3; margin: 8px 0 10px; }
+.shotlist { margin: 0 0 12px; padding-left: 18px; color: var(--muted); font-size: 14px; }
+.shotlist li { margin: 3px 0; }
+.memedesc { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 14px; color: #C9CDD6; }
 .ideas { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; margin-top: 14px; }
 .idea { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
 .idea h3 { font-family: var(--display); font-weight: 800; font-size: 19px; margin: 0; }
@@ -266,12 +271,20 @@ select.text option { background: var(--panel); color: var(--text); }
     <div class="modes" role="tablist">
       <button class="mode on" data-mode="auto" role="tab"><b><span class="num">1</span> AI picks for me</b><span>Get a batch of original ideas, choose the one you like, get the full script.</span></button>
       <button class="mode" data-mode="prompt" role="tab"><b><span class="num">2</span> From my prompt</b><span>Paste a viewer comment, a "what if", or your own idea.</span></button>
+      <button class="mode" data-mode="meme" role="tab"><b><span class="num">3</span> 😂 Memes</b><span>Quick "When you…" meme videos: one caption, a dance-emote punchline, 6–9 seconds.</span></button>
     </div>
 
     <div class="card">
-      <div class="field">
+      <div class="field" id="styleField">
         <p class="label">Style</p>
         <div class="styles" id="styles"></div>
+      </div>
+
+      <div id="memeFields" class="hidden">
+        <div class="field">
+          <p class="label">Topic <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">(optional)</span></p>
+          <input class="text" id="memeTopic" placeholder="e.g. parents, school, siblings, gaming, chores, Indian moms, practice…" maxlength="200">
+        </div>
       </div>
 
       <div id="autoFields">
@@ -290,7 +303,7 @@ select.text option { background: var(--panel); color: var(--text); }
 
       <div class="row field">
         <div id="countWrap"><p class="label">Ideas</p><div class="seg" id="countSeg"><button data-v="3">3</button><button data-v="6" class="on">6</button><button data-v="9">9</button></div></div>
-        <div><p class="label">Video length</p><div class="seg" id="lenSeg"><button data-v="60">60s</button><button data-v="75" class="on">75s</button><button data-v="90">90s</button></div></div>
+        <div id="lenWrap"><p class="label">Video length</p><div class="seg" id="lenSeg"><button data-v="60">60s</button><button data-v="75" class="on">75s</button><button data-v="90">90s</button></div></div>
       </div>
 
       <div class="go">
@@ -439,6 +452,6 @@ select.text option { background: var(--panel); color: var(--text); }
 </div>
 
 <script type="importmap">{ "imports": { "three": "./lib/three/three.module.js", "three/addons/": "./lib/three/addons/" } }</script>
-<script type="module" src="app.js?v=1.7"></script>
+<script type="module" src="app.js?v=1.8"></script>
 </body>
 </html>

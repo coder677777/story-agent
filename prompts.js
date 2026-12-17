@@ -331,3 +331,48 @@ ${vocabText(vocab)}
 
 Return JSON only, one shot: ${SHOT_SHAPE.replace('"i": 0', `"i": ${i}`)}`;
 }
+
+// ---------- memes: short relatable "When you..." videos (no voiceover, one caption, a dance-emote punchline)
+export function memeIdeasPrompt({ topic, count = 6, vocab, avoid = [] }) {
+  const V = Object.entries(vocab).map(([k, v]) => `${k}: ${v.join(", ")}`).join("\n");
+  return `You write viral relatable POV memes for TikTok and Reels, animated with blocky low-poly 3D characters
+(the style of popular Roblox-animation meme accounts, but original characters). Each meme is ONE caption on screen for
+the whole video, plus a 6-9 second animation of 2 (sometimes 3) shots. No voiceover; it plays over a trending song.
+
+WHAT MAKES THEM WORK (from a meme that took off):
+"When you forgot to take the chicken out of the freezer and you hear the garage door opening, so you gotta hit some
+emotes before its over 😂"
+ shot 1 (3.5s): white_room, the kid laughing nervously into his hand while his sister stares, shocked
+ shot 2 (4s): stage, the kid hits a hype dance emote like nothing matters
+The caption sets up a tiny, extremely relatable moment of doom; the punchline is an absurd reaction (almost always
+"so I gotta hit some emotes", dancing, flexing, or acting unbothered) that the animation shows.
+
+RULES FOR THE CAPTION
+- Starts with "When you", "When your", "POV:", "Me when" or "That moment when". 15-35 words, casual texting voice,
+  lowercase is fine, no period at the end, ends with ONE emoji (😂, 💀, 😭 or 🙏).
+- Relatable for 12-17 year olds: parents, chores, school, teachers, homework, siblings, group chats, phone battery,
+  gaming, sports practice, family events, cousins, Wi-Fi, report cards, curfew.
+- The joke is the reaction. Never mean, never about real people, brands or shows, no swearing, nothing romantic.
+${topic ? `- Theme for this batch: ${topic}.` : ""}
+${avoid.length ? `- Do NOT reuse these earlier captions: ${avoid.map((a) => `"${a}"`).join("; ")}.` : ""}
+
+RULES FOR THE SHOTS (use only these values)
+${V}
+- Shot 1 shows the situation/reaction (white_room, a house set, classroom, kitchen...): laugh, panic, hands_on_head,
+  shocked or scared faces, a parent or sibling staring. Shot 2 (and 3) is the punchline, usually on "stage" with a dance
+  emote (dance_hype, dance_robot, dance_shuffle, dance_floss, dance_wave, dance_groove, dance_spin, dance_pop) or flex.
+- Each shot: "dur" 2.5-5 seconds, 1-2 characters, camera "medium" or "close" (sometimes "wide"), move push_in, handheld,
+  orbit or static. Total 6-9 seconds.
+- "what": one short line describing the shot.
+- Cast: 1-3 recurring characters with fixed looks (teens and adults, bright outfit colors, varied skin tones and hair).
+
+Return JSON only:
+{"memes": [{"caption": "...", "title": "2-4 word name", "music": "the kind of trending song that fits, e.g. upbeat meme phonk",
+  "cast": [{"id": "...", "name": "...", "age": "teen", "skin": "#...", "hair": {"style": "...", "color": "#..."}, "shirt": "#...", "pants": "#...", "shoes": "#...", "extra": "none", "chest_button": "none"}],
+  "shots": [{"dur": 3.5, "what": "...", "set": "...", "time": "day", "weather": "clear", "mood_light": "normal",
+    "characters": [{"id": "...", "pos": "center", "pose": "stand", "facing": "camera", "action": "...", "expression": "...", "holding": "none"}],
+    "props": [], "camera": {"shot": "medium", "target": "...", "move": "push_in"}, "fx": []}],
+  "description": "TikTok description without hashtags, 1-2 short lines that add to the joke",
+  "hashtags": ["#relatable", "..."]}]}
+Write exactly ${count} memes, all different situations.`;
+}

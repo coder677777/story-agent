@@ -11,7 +11,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 
 // ---------- the vocabulary the AI director may use
 export const VOCAB = {
-  sets: ["street", "park", "house_inside", "bedroom", "bathroom", "kitchen", "classroom", "school_hall", "stadium", "hospital",
+  sets: ["white_room", "stage", "street", "park", "house_inside", "bedroom", "bathroom", "kitchen", "classroom", "school_hall", "stadium", "hospital",
     "attic", "night_road", "forest", "graveyard", "store", "rooftop", "beach", "void"],
   times: ["day", "sunset", "night", "dawn"],
   weather: ["clear", "rain", "snow", "fog", "storm"],
@@ -25,7 +25,9 @@ export const VOCAB = {
   actions: ["idle", "walk_in", "walk_out", "walk_toward_camera", "walk_away", "run_in", "run_away", "wave", "point", "press_button",
     "kick", "cry", "hug:<id>", "nod", "shake_head", "look_around", "look_up", "look_down", "jump", "cheer", "clap", "fall",
     "reach", "hold_object", "think", "hands_on_head", "shiver", "turn_around", "sit_down", "stand_up", "sleep", "dance",
-    "stare", "push_door", "hide_face", "tap_shoulder:<id>"],
+    "stare", "push_door", "hide_face", "tap_shoulder:<id>",
+    "dance_hype", "dance_robot", "dance_shuffle", "dance_floss", "dance_wave", "dance_groove", "dance_spin", "dance_pop",
+    "laugh", "point_laugh", "facepalm", "shrug", "salute", "flex", "panic", "sneak"],
   expressions: ["neutral", "happy", "smile", "sad", "crying", "shocked", "scared", "angry", "worried", "determined",
     "eyes_closed", "smirk", "proud", "confused", "tired"],
   holding: ["none", "ball", "thermos", "phone", "note", "flower", "box", "lantern", "ice_cream", "book", "cup", "key", "umbrella", "gift"],
@@ -628,6 +630,34 @@ function buildSet(name, ctx) {
       clouds(g, rand, night);
       break;
     }
+    case "white_room": { // bright, clean, high-key room (classic meme backdrop)
+      const fl = mesh(geo("wrf", () => new THREE.PlaneGeometry(14, 12)), mat("#dfe4ec", { rough: 0.55 }), 0, 0, -2, g, { cast: false }); fl.rotation.x = -PI / 2;
+      mesh(rbox(14, 4.2, 0.2, 0.01), mat("#e8ecf2"), 0, 2.1, -6.2, g);
+      for (const sx of [-1, 1]) mesh(rbox(0.2, 4.2, 12, 0.01), mat("#d9dee7"), sx * 5.2, 2.1, -1.5, g);
+      mesh(rbox(3.4, 1.9, 0.05, 0.01), mat("#ffffff", { emissive: "#ffffff", ei: 0.9 }), 2.2, 2.0, -6.08, g, { cast: false });
+      const l = new THREE.PointLight("#ffffff", 4, 14, 2); l.position.set(0, 3.6, -1); g.add(l);
+      ctx.inside = true; ctx.roomBack = -6.1; ctx.bright = true;
+      break;
+    }
+    case "stage": { // red plaza with a yellow dance circle in front of an old brick building
+      ground("#d9483b");
+      const disc = mesh(geo("sdisc", () => new THREE.CylinderGeometry(2.6, 2.6, 0.04, 48)), mat("#f2c94c", { rough: 0.6 }), 0, 0.02, 0, g);
+      const ring = mesh(geo("sring", () => new THREE.TorusGeometry(2.6, 0.06, 8, 64)), mat("#fff1b8", { rough: 0.5 }), 0, 0.05, 0, g); ring.rotation.x = PI / 2;
+      // building facade
+      const bz = -5.5;
+      block(g, 18, 1.6, 0.6, "#8d8f94", 0, 0, bz, { r: 0.02 });                       // stone base
+      for (let i = -8; i <= 8; i++) for (let r = 0; r < 3; r++) block(g, 0.9 + (i * 7 + r) % 3 * 0.1, 0.5, 0.08, ["#7b7d82", "#9a9ca1", "#86888d"][(i + r + 9) % 3], i * 1.05 + (r % 2) * 0.4, 0.05 + r * 0.52, bz + 0.31, { r: 0.04 });
+      block(g, 18, 6.5, 0.5, "#8a4a3a", 0, 1.6, bz - 0.05, { r: 0.01 });             // brick wall
+      for (const x of [-5.6, -1.9, 1.9, 5.6]) for (const y of [2.4, 5.0]) {
+        mesh(rbox(1.25, 1.55, 0.06, 0.01), mat("#fff4d6", { emissive: "#fff1cc", ei: 0.35 }), x, y + 0.78, bz + 0.22, g, { cast: false });
+        for (const sx of [-1, 1]) block(g, 0.5, 1.6, 0.08, "#2f6fb2", x + sx * 0.92, y, bz + 0.26, { r: 0.02 });
+        block(g, 1.5, 0.1, 0.25, "#e9e2d2", x, y - 0.06, bz + 0.3, { r: 0.02 });
+      }
+      block(g, 0.5, 6.5, 0.7, "#8d8f94", -9, 0, bz + 0.1); block(g, 0.5, 6.5, 0.7, "#8d8f94", 9, 0, bz + 0.1);
+      clouds(g, rand, night);
+      add("center", 0, 0.2); add("back", 0, -2.6);
+      break;
+    }
     default: { // void: an empty dreamlike space with a pool of light
       ground("#1a1c26");
       const disc = mesh(geo("disc", () => new THREE.CircleGeometry(3.2, 40)), mat("#2c3044", { rough: 0.6 }), 0, 0.01, 0, g, { cast: false }); disc.rotation.x = -PI / 2;
@@ -700,6 +730,7 @@ function lightScene(scene, shot, ctx) {
   scene.add(sun, sun.target);
   const fill = new THREE.DirectionalLight(tint || (time === "night" ? "#6f8cff" : "#ffe6cc"), tint ? 1.3 : 0.45); fill.position.set(-4, 3, 8); scene.add(fill);
   const rim = new THREE.DirectionalLight(time === "night" ? "#88aaff" : "#ffffff", time === "night" ? 0.9 : 0.6); rim.position.set(0, 5, -9); scene.add(rim);
+  if (ctx.bright) { hemi.intensity = 1.05; hemi.color.set("#ffffff"); hemi.groundColor.set("#c9d0db"); sun.intensity = 1.6; sun.position.set(4, 9, 6); }
   if (ctx.voidSet) { const sp = new THREE.SpotLight(tint || "#ffffff", 38, 20, 0.45, 0.6, 1.3); sp.position.set(0, 9, 2); sp.target.position.set(0, 0, 0); sp.castShadow = true; scene.add(sp, sp.target); hemi.intensity = 0.15; sun.intensity = 0.2; }
   let pulse = null;
   if (mood === "red_alert") { pulse = new THREE.PointLight("#ff2020", 0, 14, 2); pulse.position.set(0, 2.8, 0); scene.add(pulse); }
@@ -756,10 +787,10 @@ function buildShot(dir, shot, i) {
   const A = buildSet(setName, ctx);
   // sky / background / fog
   const sky = skyTexture(time, shot.mood_light);
-  scene.background = ctx.voidSet ? new THREE.Color("#0b0c12") : sky;
+  scene.background = ctx.voidSet ? new THREE.Color("#0b0c12") : ctx.bright ? new THREE.Color("#f4f6fa") : sky;
   const fogC = new THREE.Color(ctx.voidSet ? "#0b0c12" : ({ day: "#d6ebff", sunset: "#f6b48b", night: "#141c3a", dawn: "#f2c6b4" }[time]));
   const foggy = has("fog") || shot.weather === "fog" || ctx.fogExtra;
-  scene.fog = new THREE.Fog(fogC, ctx.inside ? 12 : foggy ? 3 : 16, ctx.inside ? 40 : foggy ? 22 : 70);
+  scene.fog = new THREE.Fog(ctx.bright ? new THREE.Color("#e8ecf2") : fogC, ctx.inside ? 12 : foggy ? 3 : 16, ctx.inside ? 40 : foggy ? 22 : 70);
   if (night && !ctx.inside && !ctx.voidSet) starsInto(scene, rand);
   const lights = lightScene(scene, { ...shot, time }, ctx);
   // characters
@@ -928,6 +959,23 @@ function animate(S, t, dur) {
       case "sleep": expr = "eyes_closed"; break;
       case "push_door": { const k = ease(seg(p, 0.1, 0.5)); R.rotation.x = -1.4 * k; c.root.position.z = c.base.z - 0.4 * k; break; }
       case "stare": break;
+      // ----- dance emotes and meme reactions (on a 120 bpm beat)
+      case "dance_hype": { const b2 = tt * 2 * PI; c.body.position.y += Math.abs(Math.sin(b2)) * 0.14; R.rotation.z = -1.2 - Math.max(0, Math.sin(b2)) * 1.5; Lf.rotation.z = 1.2 + Math.max(0, Math.sin(b2 + PI)) * 1.5; R.rotation.x = Lf.rotation.x = -0.4; c.spine.rotation.z = Math.sin(b2) * 0.12; c.neck.rotation.x += Math.abs(Math.sin(b2)) * 0.15; c.legs[0].rotation.x = Math.max(0, Math.sin(b2)) * -0.5; c.legs[1].rotation.x = Math.max(0, Math.sin(b2 + PI)) * -0.5; if (expr === "neutral") expr = "happy"; break; }
+      case "dance_robot": { const step = Math.floor(tt * 2) % 4, k = Math.min(1, ((tt * 2) % 1) * 6); const P = [[-1.57, 0, 0, -1.57], [0, -1.57, -1.57, 0], [-1.57, -1.57, 0, 0], [0, 0, -1.57, -1.57]][step]; R.rotation.x = lerp(R.rotation.x, P[0], k); R.rotation.z = P[2] * -0.6; Lf.rotation.x = lerp(Lf.rotation.x, P[1], k); Lf.rotation.z = P[3] * -0.6 * -1; c.neck.rotation.y = [0.5, -0.5, 0, 0][step]; c.body.position.y -= 0.05; if (expr === "neutral") expr = "determined"; break; }
+      case "dance_shuffle": { const b2 = tt * 4 * PI; c.body.position.x = Math.sin(tt * PI) * 0.25; c.legs[0].rotation.x = Math.sin(b2) * 0.7; c.legs[1].rotation.x = -Math.sin(b2) * 0.7; c.legs[0].rotation.z = 0.15; c.legs[1].rotation.z = -0.15; R.rotation.x = -0.9; Lf.rotation.x = -0.9; R.rotation.z = 0.3 + Math.sin(b2) * 0.2; Lf.rotation.z = -0.3 + Math.sin(b2) * 0.2; c.body.position.y += Math.abs(Math.sin(b2)) * 0.06; if (expr === "neutral") expr = "smirk"; break; }
+      case "dance_floss": { const b2 = tt * 2.5 * PI, sw = Math.sin(b2); c.body.position.x = -sw * 0.12; c.body.rotation.z = -sw * 0.08; R.rotation.z = 0.45 * sw; Lf.rotation.z = 0.45 * sw; R.rotation.x = Math.cos(b2) > 0 ? -0.35 : 0.35; Lf.rotation.x = Math.cos(b2) > 0 ? 0.35 : -0.35; if (expr === "neutral") expr = "happy"; break; }
+      case "dance_wave": { const b2 = tt * 2 * PI; R.rotation.z = -1.57 + Math.sin(b2) * 0.4; Lf.rotation.z = 1.57 + Math.sin(b2 + 1.2) * 0.4; c.spine.rotation.z = Math.sin(b2 + 0.6) * 0.1; c.neck.rotation.z = Math.sin(b2 + 1.0) * 0.12; c.body.position.y += Math.sin(b2 * 2) * 0.03; if (expr === "neutral") expr = "smile"; break; }
+      case "dance_groove": { const b2 = tt * 2 * PI; c.body.position.y += Math.abs(Math.sin(b2)) * 0.07; c.body.rotation.y = Math.sin(b2 / 2) * 0.25; c.spine.rotation.z = Math.sin(b2 / 2) * 0.09; R.rotation.x = -0.5 + Math.sin(b2) * 0.3; Lf.rotation.x = -0.5 - Math.sin(b2) * 0.3; R.rotation.z = 0.25; Lf.rotation.z = -0.25; c.neck.rotation.x += Math.abs(Math.sin(b2)) * 0.14; for (const l of c.legs) l.rotation.x = -Math.abs(Math.sin(b2)) * 0.15; if (expr === "neutral") expr = "smirk"; break; }
+      case "dance_spin": { const cyc = (tt % 2) / 2; c.body.rotation.y = cyc < 0.5 ? ease(cyc * 2) * PI * 2 : 0; R.rotation.z = -1.4; Lf.rotation.z = 1.4; c.body.position.y += cyc < 0.5 ? Math.sin(cyc * 2 * PI) * 0.15 : 0; if (expr === "neutral") expr = "happy"; break; }
+      case "dance_pop": { const k = Math.pow(Math.abs(Math.sin(tt * 2 * PI)), 6); c.body.position.y += k * 0.08; R.rotation.x = -0.6 - k * 0.6; Lf.rotation.x = -0.6 - k * 0.6; c.spine.rotation.x -= k * 0.1; c.neck.rotation.y = Math.sin(tt * PI) * 0.4; if (expr === "neutral") expr = "smirk"; break; }
+      case "laugh": { const sh = Math.sin(tt * 22); R.rotation.x = -2.0; R.rotation.z = 0.6; c.spine.rotation.x += 0.2 + Math.abs(sh) * 0.06; c.body.position.y += Math.abs(sh) * 0.03; c.neck.rotation.x += 0.15; Lf.rotation.x = -0.5; Lf.rotation.z = -0.5; if (expr === "neutral") expr = "happy"; break; }
+      case "point_laugh": { const sh = Math.sin(tt * 18); R.rotation.x = -1.5; Lf.rotation.x = -1.2; Lf.rotation.z = -0.9; c.spine.rotation.x += 0.12 + Math.abs(sh) * 0.06; c.body.position.y += Math.abs(sh) * 0.03; if (expr === "neutral") expr = "happy"; break; }
+      case "facepalm": { const k = ease(seg(p, 0.1, 0.35)); R.rotation.x = -2.3 * k; R.rotation.z = 0.5 * k; c.neck.rotation.x += 0.35 * k; c.spine.rotation.x += 0.1 * k; if (expr === "neutral") expr = "tired"; break; }
+      case "shrug": { const k = Math.abs(Math.sin(tt * 2.2)); R.rotation.z = -0.9 * k; Lf.rotation.z = 0.9 * k; R.rotation.x = Lf.rotation.x = -0.6 * k; c.neck.rotation.z = 0.15 * k; if (expr === "neutral") expr = "confused"; break; }
+      case "salute": { const k = ease(seg(p, 0.05, 0.25)); R.rotation.x = -2.0 * k; R.rotation.z = 1.1 * k; c.spine.rotation.x -= 0.06; if (expr === "neutral") expr = "determined"; break; }
+      case "flex": { const k = 0.85 + Math.abs(Math.sin(tt * 3)) * 0.15; R.rotation.z = -1.57; Lf.rotation.z = 1.57; R.rotation.x = -0.2; Lf.rotation.x = -0.2; R.rotation.y = 1.3 * k; Lf.rotation.y = -1.3 * k; c.spine.rotation.x -= 0.08; if (expr === "neutral") expr = "proud"; break; }
+      case "panic": { const ph = tt * 16; c.legs[0].rotation.x = Math.sin(ph) * 0.9; c.legs[1].rotation.x = -Math.sin(ph) * 0.9; R.rotation.z = -2.2 + Math.sin(ph * 1.3) * 0.6; Lf.rotation.z = 2.2 + Math.sin(ph * 1.1) * 0.6; c.body.position.y += Math.abs(Math.sin(ph)) * 0.06; c.neck.rotation.y = Math.sin(tt * 9) * 0.5; if (expr === "neutral") expr = "scared"; break; }
+      case "sneak": { const k = seg(p, 0, 1); c.root.position.x = c.base.x + lerp(-1.5, 1.5, k); walk(1, 4, 0.35); c.spine.rotation.x += 0.35; c.body.position.y -= 0.12; R.rotation.x = -0.6; Lf.rotation.x = -0.6; yaw = PI / 2; if (expr === "neutral") expr = "worried"; break; }
       default: break;
     }
     c.root.rotation.y = yaw;
@@ -1039,6 +1087,17 @@ function placeCamera(cam, S, t, dur) {
   pos.y = Math.max(0.15, pos.y);
   if (move === "tilt_up") look.y += -0.7 + 0.9 * e; if (move === "tilt_down") look.y += 0.7 - 0.9 * e;
   if (move === "handheld" || S.has("shake")) { const a = S.has("shake") ? 0.05 : 0.018; pos.x += noise(t * 1.3, 1) * a; pos.y += noise(t * 1.1, 4) * a; look.x += noise(t * 0.9, 7) * a; }
+  if (camS.meme && target && kind !== "wide" && kind !== "establishing") {
+    // meme framing: full figure from slightly below, head in the upper third so the caption sits over the body
+    const hgt = target.height, base = target.root.position;
+    const lk = new THREE.Vector3(base.x, base.y + hgt * 0.52, base.z);
+    const dd = (kind === "close" || kind === "extreme_close" ? 3.1 : 4.3) * (hgt / 1.7) * (move === "push_in" ? 1.1 - 0.14 * e : move === "pull_out" ? 0.96 + 0.14 * e : 1);
+    const a2 = ang * 0.6;
+    pos.set(lk.x + Math.sin(a2) * dd, base.y + hgt * 0.4, lk.z + Math.cos(a2) * dd);
+    if (move === "handheld" || S.has("shake")) { pos.x += noise(t * 1.3, 1) * 0.02; pos.y += noise(t * 1.1, 4) * 0.02; }
+    look.copy(lk);
+    if (S.ctx.inside && S.ctx.roomBack != null) pos.z = Math.max(pos.z, S.ctx.roomBack + 0.8);
+  }
   cam.fov = cfg.fov; cam.updateProjectionMatrix();
   cam.position.copy(pos); cam.up.set(0, 1, 0);
   if (move === "dutch") cam.up.set(Math.sin(0.15), Math.cos(0.15), 0);
@@ -1085,8 +1144,8 @@ export function createStage(W, H) {
       const dof = kind === "close" || kind === "extreme_close" || kind === "over_shoulder" || kind === "pov" || (kind === "medium" ? 0.5 : 0);
       bokeh.enabled = !!dof;
       bokeh.uniforms.focus.value = dist; bokeh.uniforms.aperture.value = (dof === 0.5 ? 0.0008 : 0.0022) * (W / 720); bokeh.uniforms.maxblur.value = 0.007;
-      bloom.strength = S.night ? 0.42 : 0.22;
-      renderer.toneMappingExposure = S.night ? 1.1 : 1.0;
+      bloom.strength = S.ctx.bright ? 0.05 : S.night ? 0.42 : 0.22;
+      renderer.toneMappingExposure = S.ctx.bright ? 0.78 : S.night ? 1.1 : 1.0;
       composer.render();
       return canvas;
     },

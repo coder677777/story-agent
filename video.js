@@ -1,13 +1,14 @@
 // Story Agent: Video Studio. Turns a script into a vertical video right in the browser:
 // a plan for the pictures, a voiceover (free Gemini voice), pictures (AI, your own, or text cards),
 // timing, an animated preview, and an MP4 export. Every step shows live progress and logs what happened.
-import { VOICES, VOICE_STYLE, OLD_VOICE_STYLES, ART_STYLE, artPlanPrompt, clipPrompt, directorPrompt, shotPrompt } from "./prompts.js?v=1.7";
-import { createStage, VOCAB, normalizeDirection } from "./anim3d.js?v=1.7";
-import { alignVoice } from "./align.js?v=1.7";
-import { changeVoice } from "./voicefx.js?v=1.7";
+import { VOICES, VOICE_STYLE, OLD_VOICE_STYLES, ART_STYLE, artPlanPrompt, clipPrompt, directorPrompt, shotPrompt } from "./prompts.js?v=1.8";
+import { createStage, VOCAB, normalizeDirection } from "./anim3d.js?v=1.8";
+import { alignVoice } from "./align.js?v=1.8";
+import { changeVoice } from "./voicefx.js?v=1.8";
 
 export function setupVideo(ctx) {
-  const { $, $$, LS, log, copy, toast, esc, ask, cfg, GBASE, report, sleep, fmt, Cancelled, openScript } = ctx;
+  const { $, $$, LS, log, copy, toast, esc, ask, cfg, GBASE, report, sleep, fmt, Cancelled, openScript, saveScript } = ctx;
+  const isMeme = () => cur?.kind === "meme";
 
   // ---------- storage for voice + pictures (IndexedDB, this browser only)
   let dbp;
@@ -38,6 +39,15 @@ export function setupVideo(ctx) {
     <div class="vgrid">
       <div>
         <div class="card">
+          <div id="vMemeBox" class="hidden">
+            <p class="label">Caption (stays on screen the whole video)</p>
+            <textarea id="vMemeCap" style="min-height:76px" maxlength="300"></textarea>
+            <p class="label" style="margin-top:14px">TikTok description</p>
+            <div class="memedesc" id="vMemeDesc"></div>
+            <div style="margin-top:8px"><button class="btn small" id="vMemeCopy">📋 Copy description + hashtags</button></div>
+            <p class="hint" id="vMemeMusic" style="margin-top:12px"></p>
+          </div>
+          <div id="vVoiceBox">
           <p class="label">Voice</p>
           <div class="row" style="gap:10px;align-items:center">
             <select class="text" id="vVoice" style="width:auto"></select>
@@ -51,15 +61,18 @@ export function setupVideo(ctx) {
           <p class="label" style="margin-top:14px">How it should sound (for new recordings)</p>
           <input class="text" id="vVoiceStyle" maxlength="200" placeholder="e.g. quiet, emotional, like a kid telling a true story">
           <p class="hint">Free with your Gemini key: about 10 voices a day. Each video uses 1.</p>
+          </div>
+          <div id="vPicsBox">
 
           <p class="label" style="margin-top:16px">Pictures</p>
           <div class="seg wrap" id="vPics"><button data-v="3d">🧊 3D animation (free)</button><button data-v="clips">🎬 AI video clips</button><button data-v="ai">AI pictures</button><button data-v="mine">My pictures/clips</button><button data-v="cards">Text cards</button></div>
           <p class="hint" id="vPicsHint"></p>
           <div id="vClipOpts" class="hidden"><p class="label" style="margin-top:12px">Clip quality</p>
             <div class="seg" id="vClipRes"><button data-v="360p">360p draft (~2¢/sec)</button><button data-v="720p">720p (~7¢/sec)</button></div></div>
+          </div>
 
           <div class="row" style="margin-top:14px">
-            <div><p class="label">Music</p><div class="seg" id="vMusic"><button data-v="pad">Soft piano pad</button><button data-v="none">None</button><button data-v="mine">My file</button></div></div>
+            <div><p class="label">Music</p><div class="seg" id="vMusic"><button data-v="pad">Soft piano pad</button><button data-v="beat">Beat</button><button data-v="none">None</button><button data-v="mine">My file</button></div></div>
             <div><p class="label">Quality</p><div class="seg" id="vQual"><button data-v="720">720p</button><button data-v="1080">1080p</button></div></div>
             <div><p class="label">Smoothness</p><div class="seg" id="vFps"><button data-v="60">60 fps</button><button data-v="30">30 fps</button></div></div>
           </div>
@@ -118,7 +131,7 @@ export function setupVideo(ctx) {
     });
   }
   bindSeg("vPics", "pics", () => { picsHint(); renderTiles(); });
-  bindSeg("vMusic", "music", () => { if (vs.music === "mine") $("#vMusicFile").click(); });
+  bindSeg("vMusic", "music", () => { if (vs.music === "mine") $("#vMusicFile").click(); if (isMeme()) LS.set("memeMusic", vs.music); });
   bindSeg("vQual", "quality");
   bindSeg("vFps", "fps");
   bindSeg("vClipRes", "clipRes", () => picsHint());
@@ -226,11 +239,24 @@ export function setupVideo(ctx) {
     cur = script;
     $("#vLog").textContent = ""; $("#vTime").textContent = "";
     vs = Object.assign({ ...DEF, plan: null, voiceSrc: null, timing: null, media: {}, stamp: script.updated }, LS.get("video." + script.id, {}));
-    if (vs.stamp !== script.updated) {
+    if (script.kind === "meme") {
+      vs.pics = "3d"; vs.stamp = script.updated;
+      if (!vs.music || vs.music === "pad") vs.music = LS.get("memeMusic", "beat");
+      if (!vs.direction) vs.direction = normalizeDirection({ cast: script.cast, shots: script.shots });
+      vs.direction.shots.forEach((sh) => { sh.camera = { ...(sh.camera || {}), meme: true }; });
+    } else if (vs.stamp !== script.updated) {
       vlog("The script changed since last time, so the voice and timing will be redone.");
       vs.plan = null; vs.direction = null; vs.voiceSrc = null; vs.timing = null; vs.stamp = script.updated; await del(key("voice")); save();
     }
-    $("#vPart").textContent = "PART " + script.part;
+    $("#vPart").textContent = script.kind === "meme" ? "MEME" : "PART " + script.part;
+    $("#vMemeBox").classList.toggle("hidden", script.kind !== "meme");
+    $("#vVoiceBox").classList.toggle("hidden", script.kind === "meme");
+    $("#vPicsBox").classList.toggle("hidden", script.kind === "meme");
+    if (script.kind === "meme") {
+      $("#vMemeCap").value = script.caption || "";
+      $("#vMemeDesc").textContent = [script.description, (script.hashtags || []).join(" ")].filter(Boolean).join("\n\n") || "(none)";
+      $("#vMemeMusic").textContent = `🎵 ${script.music ? `Fits: ${script.music}. ` : ""}For the most reach, export with Music: None and add a trending sound in TikTok. Use Beat to preview with sound.`;
+    }
     $("#vTitle").textContent = script.title;
     $("#vVoice").value = vs.voice;
     if (!vs.voiceStyle || /^Read this like a kid/.test(vs.voiceStyle)) { vs.voiceStyle = VOICE_STYLE; save(); }
@@ -258,10 +284,43 @@ export function setupVideo(ctx) {
     refreshSteps();
     renderTiles();
     await prepPlayer();
+    if (isMeme()) { runJob(buildMeme); return; }
     if (vs.pics === "3d" && vs.direction && vs.timing) { for (let i = 0; i < cur.scenes.length; i++) if (media[i]?.kind === "3d") { await thumb3d(i); await sleep(5); } }
   }
+  // memes: no voice; each shot has a fixed length from the plan, and the 3D shots come straight from it (free, no AI call)
+  function memeTiming() {
+    let t = 0;
+    const scenes = cur.shots.map((sh) => { const o = { start: t, dur: Number(sh.dur) || 3.5, a0: null, a1: null, caps: [] }; t += o.dur; return o; });
+    vs.timing = { scenes, endStart: t + 999, total: t, fx: "meme" }; save();
+  }
+  async function buildMeme() {
+    vlog(`— Build the meme: "${cur.caption}"`);
+    memeTiming();
+    vstep("pics", "on", "Building the 3D shots…");
+    stage3d(true);
+    for (let i = 0; i < cur.scenes.length; i++) {
+      if (run?.cancelled) throw new Cancelled();
+      if (!media[i] || media[i].kind === "3d") media[i] = { kind: "3d" };
+      await thumb3d(i); await sleep(10);
+    }
+    renderTiles(); refreshSteps(); await prepPlayer();
+    vlog(`Meme ready: ${cur.scenes.length} shots, ${vs.timing.total.toFixed(1)}s`);
+  }
+  $("#vMemeCap").oninput = () => { if (!isMeme()) return; cur.caption = $("#vMemeCap").value; cur.hook = cur.caption; cur.cover_text = [cur.caption]; if (!playing) draw(seekT); };
+  $("#vMemeCap").onchange = () => { if (isMeme()) saveScript(cur); };
+  $("#vMemeCopy").onclick = () => copy($("#vMemeDesc").textContent, "Description copied.");
   function vlogReset() { $("#vLog").textContent = ""; }
   function refreshSteps() {
+    if (isMeme()) {
+      const built = vs.timing && cur.scenes.every((_, i) => media[i]);
+      vstep("plan", "done", `AI planned ${cur.shots.length} shots`);
+      vstep("voice", "skip", "No voiceover in memes: the caption tells the joke");
+      vstep("pics", built ? "done" : "", built ? `${cur.shots.length} animated 3D shots` : "");
+      vstep("timing", vs.timing ? "done" : "", vs.timing ? `${vs.timing.total.toFixed(1)}s, loops` : "");
+      vstep("ready", built ? "done" : "", built ? "Press Play, then Export" : "");
+      $("#vHear").disabled = true;
+      return;
+    }
     const needPlan = vs.pics === "ai" || vs.pics === "clips";
     if (vs.pics === "3d") vstep("plan", vs.direction ? "done" : "", vs.direction ? `Directed: ${vs.direction.shots.length} shots, ${vs.direction.cast.length} characters` : "The AI directs every shot (free)");
     else vstep("plan", !needPlan ? "skip" : vs.plan ? "done" : "", !needPlan ? "Only needed for AI pictures or clips" : vs.plan ? `${vs.plan.scenes.length} picture ideas` : "");
@@ -285,7 +344,7 @@ export function setupVideo(ctx) {
         : `<div class="ph">${esc(s.visual || "Text card")}</div>`;
       return `<div class="vtile" data-i="${i}">
         <div class="vthumb">${thumb}<span class="vnum">${i + 1}</span><span class="vst${failedClips.has(i) ? " bad" : ""}" data-st="${i}">${failedClips.has(i) ? "clip failed" : m?.kind === "video" && vs.pics === "clips" ? "🎬" : ""}</span></div>
-        <p class="vvo">${esc(s.vo || "(no voiceover)")}</p>
+        <p class="vvo">${esc(s.vo || (isMeme() ? s.visual : "") || "(no voiceover)")}</p>
         <div class="vbtns">
           <button class="btn small" data-up="${i}">⬆ ${m && m.kind !== "3d" ? "Replace" : "Upload"}</button>
           ${vs.pics === "3d" && vs.direction ? `<button class="btn small" data-redo3d="${i}" title="Re-direct this shot">🧊 Redo shot</button>` : ""}
@@ -303,7 +362,9 @@ export function setupVideo(ctx) {
       vstep("plan", "on", `Re-directing shot ${i + 1}`);
       const shot = await ask(shotPrompt({ script: cur, direction: vs.direction, i, note: note.trim(), vocab: VOCAB }), { temperature: 0.8, title: `Re-directing shot ${i + 1}…`,
         norm: (d) => { const s2 = d.shot || d; if (!s2 || !s2.set) throw new Error("The new shot came back empty. Press Try again."); return s2; } });
-      shot.i = i; vs.direction.shots[i] = shot; vs.direction = normalizeDirection(vs.direction); save();
+      shot.i = i; if (isMeme()) shot.camera = { ...(shot.camera || {}), meme: true };
+      vs.direction.shots[i] = shot; vs.direction = normalizeDirection(vs.direction); save();
+      if (isMeme()) { const keep = cur.shots[i]; cur.shots[i] = { ...shot, dur: keep.dur, what: shot.what || keep.what }; cur.scenes[i].visual = cur.shots[i].what || cur.scenes[i].visual; saveScript(cur); }
       vlog(`Shot ${i + 1} re-directed: ${shot.set}, ${shot.camera?.shot || ""} ${shot.camera?.move || ""}${note.trim() ? ` ("${note.trim()}")` : ""}`);
       stage3d(true); await thumb3d(i); vstep("plan", "done", `Shot ${i + 1} updated`); await prepPlayer();
     }));
@@ -379,12 +440,12 @@ export function setupVideo(ctx) {
     } finally {
       for (const k of Object.keys(stepT)) delete stepT[k];
       run = null; $("#vMake").disabled = false; $("#vStop").classList.add("hidden");
-      $("#vExport").disabled = !(vs.timing && voiceBuf);
+      $("#vExport").disabled = !(vs.timing && (voiceBuf || isMeme()));
       renderTiles();
     }
   }
   $("#vStop").onclick = () => { if (run) { run.cancelled = true; run.abort?.(); } };
-  $("#vMake").onclick = () => runJob(makeAll);
+  $("#vMake").onclick = () => runJob(isMeme() ? buildMeme : makeAll);
 
   async function makeAll() {
     vlog(`— Make the video: "${cur.title}" part ${cur.part} (pictures: ${vs.pics}, voice: ${vs.voice})`);
@@ -818,7 +879,7 @@ export function setupVideo(ctx) {
     if (m?.kind === "3d" && vs.direction && vs.timing) {
       const st = playing && fastPreview ? liteStage() : stage3d(), dur = vs.timing.scenes[i].dur;
       let ox = 0, oy = 0;
-      if (has(s, IMPACT) && local < 0.5) { const a = 0.012 * (1 - local / 0.5); ox = (R() - 0.5) * a * W; oy = (R() - 0.5) * a * H; }
+      if (!isMeme() && has(s, IMPACT) && local < 0.5) { const a = 0.012 * (1 - local / 0.5); ox = (R() - 0.5) * a * W; oy = (R() - 0.5) * a * H; }
       g.drawImage(st.render(i, Math.min(local, dur), dur), ox - (ox ? W * 0.01 : 0), oy - (oy ? H * 0.01 : 0), W * (ox ? 1.02 : 1), H * (oy ? 1.02 : 1));
     } else if (m) {
       const mo = motion(s, i), e = ease(Math.min(1, Math.max(0, p)));
@@ -850,6 +911,21 @@ export function setupVideo(ctx) {
     lines.forEach((l, k) => { g.strokeText(l, 0, y0 + k * lh); g.fillStyle = color; g.fillText(l, 0, y0 + k * lh); });
     g.restore();
   }
+  // the meme caption: centered white text with a thin black outline, like TikTok's classic text style
+  function memeCaption(text) {
+    if (!text.trim()) return;
+    const W = cv.width, H = cv.height, size = Math.round(W * 0.068);
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+    g.font = `600 ${size}px Poppins, "Segoe UI", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+    g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
+    const lines = wrap(text, W * 0.8), lh = size * 1.2, y0 = H * 0.6 - ((lines.length - 1) * lh) / 2;
+    g.shadowColor = "rgba(0,0,0,0.35)"; g.shadowBlur = size * 0.25; g.shadowOffsetY = size * 0.06;
+    g.lineWidth = size * 0.13; g.strokeStyle = "#000";
+    lines.forEach((l, k) => g.strokeText(l, W / 2, y0 + k * lh));
+    g.shadowColor = "transparent"; g.fillStyle = "#fff";
+    lines.forEach((l, k) => g.fillText(l, W / 2, y0 + k * lh));
+    g.restore();
+  }
   function chunks(vo) {
     const words = String(vo || "").split(/\s+/).filter(Boolean), out = []; let c = [];
     for (const w of words) { c.push(w); if (c.length >= 4 || /[.!?,…:;]$/.test(w) && c.length >= 2) { out.push(c); c = []; } }
@@ -871,6 +947,15 @@ export function setupVideo(ctx) {
     const vg = g.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.75);
     vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,0.55)"); g.fillStyle = vg; g.fillRect(0, 0, W, H);
     if (grain) { g.globalAlpha = 0.05; g.drawImage(grain, -R() * 128, -R() * 128, W + 256, H + 256); g.globalAlpha = 1; }
+    if (isMeme()) {
+      const last = i === tm.scenes.length - 1;
+      let wf = 0;
+      if (i > 0 && local < 0.28) wf = 1 - local / 0.28;
+      if (!last && local > sc.dur - 0.32) wf = Math.max(wf, (local - (sc.dur - 0.32)) / 0.32);
+      if (wf > 0) { g.fillStyle = `rgba(255,255,255,${0.96 * ease(Math.min(1, wf))})`; g.fillRect(0, 0, W, H); }
+      memeCaption(cur.caption || "");
+      return;
+    }
     if (!ending) {
       if (has(s, REWIND)) {
         g.fillStyle = "rgba(120,160,255,0.10)"; g.fillRect(0, 0, W, H);
@@ -916,6 +1001,7 @@ export function setupVideo(ctx) {
     const envelope = (B) => {
       const at = (s) => t0 + s - from, g0 = mg.gain;
       g0.setValueAtTime(B, t0);
+      if (isMeme()) { g0.setValueAtTime(B, Math.max(t0, endAt - 0.25)); g0.linearRampToValueAtTime(0.0001, endAt); return; }
       tm.scenes.forEach((s, i) => {
         if (!has(cur.scenes[i], IMPACT) || i === 0) return;
         const p = tm.scenes[i - 1], down = at(p.start + p.dur * 0.4), up = at(s.start + s.dur + 0.4);
@@ -939,7 +1025,8 @@ export function setupVideo(ctx) {
       }
       try { if (!m.src) { m.el.muted = false; m.src = ac.createMediaElementSource(m.el); } m.src.connect(cg); nodes.push(m.src); } catch {}
     }
-    if (vs.music === "mine" && musicBuf) {
+    if (vs.music === "beat") { envelope(isMeme() ? 0.9 : 0.35); beatInto(ac, mg, t0, from, tm.total, nodes); }
+    else if (vs.music === "mine" && musicBuf) {
       const src = ac.createBufferSource(); src.buffer = musicBuf; src.loop = true; src.connect(mg);
       envelope(0.16);
       src.start(t0, from % musicBuf.duration); src.stop(endAt + 0.1); nodes.push(src);
@@ -960,7 +1047,7 @@ export function setupVideo(ctx) {
       }
     }
     for (const [i, s] of tm.scenes.entries()) {
-      if (!has(cur.scenes[i], IMPACT) || s.start < from) continue;
+      if (isMeme() || !has(cur.scenes[i], IMPACT) || s.start < from) continue;
       const at = t0 + s.start - from;
       for (const [f, v] of [[880, 0.25], [1330, 0.15], [62, 0.6]]) {
         const o = ac.createOscillator(), e = ac.createGain(); o.frequency.value = f; o.type = f < 100 ? "sine" : "triangle";
@@ -970,6 +1057,21 @@ export function setupVideo(ctx) {
     }
     return { t0, nodes, master };
   }
+  // a simple upbeat 120 bpm beat: kick, clap, hi-hats and a bass line (all synthesized, no copyright issues)
+  function beatInto(ac, out, t0, from, total, nodes) {
+    const bpm = 120, beat = 60 / bpm, noise = ac.createBuffer(1, Math.round(ac.sampleRate * 0.3), ac.sampleRate), nd = noise.getChannelData(0);
+    let sd = 12345; for (let i = 0; i < nd.length; i++) { sd = (sd * 16807) % 2147483647; nd[i] = (sd / 2147483647) * 2 - 1; }
+    const end = t0 + total - from;
+    const hit = (time, fn) => { if (time > end + 0.05) return; fn(Math.max(time, ac.currentTime)); };
+    const bassNotes = [45, 45, 48, 43];
+    for (let b = Math.ceil(from / beat - 1e-6); b * beat < total; b++) {
+      const at = t0 + b * beat - from;
+      hit(at, (t) => { const o = ac.createOscillator(), e = ac.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.18); e.gain.setValueAtTime(0.9, t); e.gain.exponentialRampToValueAtTime(0.001, t + 0.32); o.connect(e); e.connect(out); o.start(t); o.stop(t + 0.35); nodes.push(o, e); });
+      if (b % 2 === 1) hit(at, (t) => { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), e = ac.createGain(); s.buffer = noise; f.type = "bandpass"; f.frequency.value = 1500; f.Q.value = 0.8; e.gain.setValueAtTime(0.55, t); e.gain.exponentialRampToValueAtTime(0.001, t + 0.18); s.connect(f); f.connect(e); e.connect(out); s.start(t); s.stop(t + 0.2); nodes.push(s, f, e); });
+      for (const half of [0, 0.5]) hit(at + half * beat, (t) => { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), e = ac.createGain(); s.buffer = noise; f.type = "highpass"; f.frequency.value = 7000; e.gain.setValueAtTime(half ? 0.16 : 0.1, t); e.gain.exponentialRampToValueAtTime(0.001, t + 0.05); s.connect(f); f.connect(e); e.connect(out); s.start(t); s.stop(t + 0.06); nodes.push(s, f, e); });
+      if (b % 2 === 0) hit(at, (t) => { const n = bassNotes[Math.floor(b / 4) % 4], o = ac.createOscillator(), f = ac.createBiquadFilter(), e = ac.createGain(); o.type = "sawtooth"; o.frequency.value = 440 * Math.pow(2, (n - 69) / 12); f.type = "lowpass"; f.frequency.value = 420; e.gain.setValueAtTime(0.0001, t); e.gain.linearRampToValueAtTime(0.32, t + 0.02); e.gain.setValueAtTime(0.32, t + beat * 1.6); e.gain.exponentialRampToValueAtTime(0.001, t + beat * 1.9); o.connect(f); f.connect(e); e.connect(out); o.start(t); o.stop(t + beat * 2); nodes.push(o, f, e); });
+    }
+  }
   function stopAudio(a) { for (const n of a?.nodes || []) { try { n.stop?.(); } catch {} try { n.disconnect(); } catch {} } }
 
   let seekT = 0;
@@ -977,8 +1079,8 @@ export function setupVideo(ctx) {
     const q = vs.quality === 1080 ? [1080, 1920] : [720, 1280];
     if (cv.width !== q[0]) { cv.width = q[0]; cv.height = q[1]; }
     if (!grain) makeGrain();
-    try { await document.fonts.load("900 40px Poppins"); await document.fonts.load("800 40px Poppins"); } catch {}
-    const ok = !!(vs.timing && voiceBuf);
+    try { await document.fonts.load("900 40px Poppins"); await document.fonts.load("800 40px Poppins"); await document.fonts.load("600 40px Poppins"); } catch {}
+    const ok = !!(vs.timing && (voiceBuf || isMeme()));
     $("#vPlay").disabled = !ok; $("#vSeek").disabled = !ok; $("#vExport").disabled = !ok;
     seekT = 0; draw(0); clock(0);
   }
@@ -1150,7 +1252,7 @@ export function setupVideo(ctx) {
   };
   function showResult(blob, ext) {
     const url = URL.createObjectURL(blob);
-    const name = `${cur.title.replace(/[^\w\- ]+/g, "").trim() || "story"} - Part ${cur.part}.${ext}`;
+    const name = `${cur.title.replace(/[^\w\- ]+/g, "").trim() || "story"}${isMeme() ? " - meme" : ` - Part ${cur.part}`}.${ext}`;
     $("#vOut").innerHTML = `<video src="${url}" controls playsinline class="vresult"></video>
       <a class="btn primary" href="${url}" download="${esc(name)}">⬇️ Download ${ext.toUpperCase()} (${(blob.size / 1e6).toFixed(1)} MB)</a>
       ${ext === "webm" ? `<p class="hint">This browser saved WebM. Instagram wants MP4: export from Chrome or Edge on your PC to get MP4.</p>` : ""}`;
@@ -1190,7 +1292,7 @@ export function setupVideo(ctx) {
       const type = mime.split(";")[0], ext = type.includes("mp4") ? "mp4" : "webm";
       const blob = new Blob(parts, { type });
       const url = URL.createObjectURL(blob);
-      const name = `${cur.title.replace(/[^\w\- ]+/g, "").trim() || "story"} - Part ${cur.part}.${ext}`;
+      const name = `${cur.title.replace(/[^\w\- ]+/g, "").trim() || "story"}${isMeme() ? " - meme" : ` - Part ${cur.part}`}.${ext}`;
       $("#vOut").innerHTML = `<video src="${url}" controls playsinline class="vresult"></video>
         <a class="btn primary" href="${url}" download="${esc(name)}">⬇️ Download ${ext.toUpperCase()} (${(blob.size / 1e6).toFixed(1)} MB)</a>
         ${ext === "webm" ? `<p class="hint">This browser saved WebM. Instagram wants MP4: export from Chrome on your PC to get MP4.</p>` : ""}`;

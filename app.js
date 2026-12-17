@@ -1,7 +1,8 @@
 import {
-  STYLES, TWEAKS, ideasPrompt, ideasFromPromptPrompt, scriptPrompt, nextPartPrompt, tweakPrompt,
-} from "./prompts.js?v=1.7";
-import { setupVideo } from "./video.js?v=1.7";
+  STYLES, TWEAKS, ideasPrompt, ideasFromPromptPrompt, scriptPrompt, nextPartPrompt, tweakPrompt, memeIdeasPrompt,
+} from "./prompts.js?v=1.8";
+import { setupVideo } from "./video.js?v=1.8";
+import { VOCAB } from "./anim3d.js?v=1.8";
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -18,6 +19,7 @@ const state = {
   count: LS.get("count", 6),
   length: LS.get("length", 75),
   ideas: LS.get("ideas", []),
+  memes: LS.get("memes", []), memeSource: LS.get("memeSource", null), memeSeen: LS.get("memeSeen", []),
   ideasSource: LS.get("ideasSource", null),
   seen: LS.get("seen", []),
   scripts: LS.get("scripts", []),
@@ -80,7 +82,7 @@ class KeyError extends Error { constructor() { super("Gemini rejected the API ke
 class QuotaError extends Error {}
 
 // ---------- activity log (saved in this browser so you can copy it for Claude)
-const VERSION = "1.7";
+const VERSION = "1.8";
 const LOG = LS.get("log", []);
 function log(msg, bad = false) {
   const line = `${new Date().toLocaleTimeString()}  ${bad ? "✗ " : ""}${msg}`;
@@ -421,8 +423,12 @@ function setMode(m) {
   $$(".mode").forEach((b) => b.classList.toggle("on", b.dataset.mode === m));
   $("#autoFields").classList.toggle("hidden", m !== "auto");
   $("#promptFields").classList.toggle("hidden", m !== "prompt");
+  $("#memeFields").classList.toggle("hidden", m !== "meme");
+  $("#styleField").classList.toggle("hidden", m === "meme");
+  $("#lenWrap").classList.toggle("hidden", m === "meme");
   $("#goScript").classList.toggle("hidden", m !== "prompt");
-  $("#goIdeas").textContent = m === "auto" ? "✨ Give me ideas" : "✨ Turn it into ideas";
+  $("#goIdeas").textContent = m === "auto" ? "✨ Give me ideas" : m === "meme" ? "😂 Give me meme ideas" : "✨ Turn it into ideas";
+  renderIdeas();
 }
 $$(".mode").forEach((b) => b.onclick = () => setMode(b.dataset.mode));
 function seg(id, key) {
@@ -433,7 +439,60 @@ function seg(id, key) {
   });
 }
 
+// ---------- memes
+async function getMemes(more = false) {
+  hide("#homeErr");
+  const topic = more && state.memeSource ? state.memeSource.topic : $("#memeTopic").value.trim();
+  const avoid = (state.memeSeen || []).slice(-30);
+  try {
+    const memes = await ask(memeIdeasPrompt({ topic, count: state.count, vocab: VOCAB, avoid: more ? avoid : [] }), { temperature: 1.0, title: "Coming up with memes…",
+      unit: { re: /"caption"\s*:/g, label: "memes" },
+      norm: (d) => {
+        const list = (Array.isArray(d.memes) ? d.memes : Array.isArray(d) ? d : []).filter((m) => m && m.caption && Array.isArray(m.shots) && m.shots.length)
+          .map((m) => ({ ...m, id: "m" + Math.random().toString(36).slice(2, 9) }));
+        if (!list.length) throw new Error("No memes came back. Press Try again.");
+        return list;
+      } });
+    state.memes = more ? [...memes, ...(state.memes || [])].slice(0, 30) : memes;
+    state.memeSource = { topic };
+    state.memeSeen = [...new Set([...(state.memeSeen || []), ...memes.map((m) => m.caption)])].slice(-60);
+    LS.set("memes", state.memes); LS.set("memeSource", state.memeSource); LS.set("memeSeen", state.memeSeen);
+    renderIdeas();
+    $("#ideasWrap").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (e) { showError("#homeErr", e); }
+}
+function renderMemes() {
+  const wrap = $("#ideasWrap");
+  const list = state.memes || [];
+  if (!list.length) { wrap.classList.add("hidden"); return; }
+  wrap.classList.remove("hidden");
+  $("#ideasTitle").textContent = state.memeSource?.topic ? `Memes: ${state.memeSource.topic}` : "Pick a meme";
+  $("#ideas").innerHTML = list.map((m) => `
+    <article class="idea">
+      <div class="meta"><span class="pill yellow">Meme</span><span class="pill">${(m.shots || []).reduce((a, s) => a + (Number(s.dur) || 3.5), 0).toFixed(0)}s</span></div>
+      <div class="meme-cap">${esc(m.caption)}</div>
+      <ol class="shotlist">${(m.shots || []).map((s) => `<li>${esc(s.what || `${s.set}: ${s.characters?.[0]?.action || ""}`)}</li>`).join("")}</ol>
+      ${m.music ? `<p class="muted">🎵 ${esc(m.music)}</p>` : ""}
+      <button class="btn primary" data-meme="${m.id}">🎬 Make this meme →</button>
+    </article>`).join("");
+  $$("[data-meme]").forEach((b) => b.onclick = () => makeMeme(state.memes.find((m) => m.id === b.dataset.meme)));
+}
+function makeMeme(m) {
+  const now = Date.now();
+  const shots = m.shots.map((s, i) => ({ ...s, i, dur: Math.min(6, Math.max(2, Number(s.dur) || 3.5)) }));
+  const s = {
+    id: "s" + now.toString(36) + Math.random().toString(36).slice(2, 6), kind: "meme", created: now, updated: now,
+    title: m.title || m.caption.split(/\s+/).slice(0, 5).join(" "), series: "😂 Memes", part: 1, style: "meme",
+    length: Math.round(shots.reduce((a, x) => a + x.dur, 0)), caption: m.caption, hook: m.caption, cover_text: [m.caption],
+    music: m.music || "", description: m.description || "", hashtags: Array.isArray(m.hashtags) ? m.hashtags : [],
+    cast: m.cast || [], shots, scenes: shots.map((x) => ({ time: "", visual: x.what || "", camera: x.camera?.shot || "", vo: "", text: "", sound: "", clue: "" })),
+    twist: "", ending_text: "", next_part: "", caption_text: "", prev: [], source: { meme: true },
+  };
+  saveScript(s); openVideo(s.id);
+}
+
 async function getIdeas(more = false) {
+  if (state.mode === "meme") return getMemes(more);
   hide("#homeErr");
   const text = $("#promptText").value.trim();
   if (state.mode === "prompt" && !text) { showError("#homeErr", new Error("Paste a comment or idea first.")); return; }
@@ -456,6 +515,7 @@ async function getIdeas(more = false) {
   } catch (e) { showError("#homeErr", e); }
 }
 function renderIdeas() {
+  if (state.mode === "meme") return renderMemes();
   const wrap = $("#ideasWrap");
   if (!state.ideas.length) { wrap.classList.add("hidden"); return; }
   wrap.classList.remove("hidden");
@@ -507,6 +567,7 @@ function saveScript(s) {
 function openScript(id) {
   const s = state.scripts.find((x) => x.id === id);
   if (!s) { go("home"); return; }
+  if (s.kind === "meme") { openVideo(id); return; }
   go("script");
   state.current = s;
   history.replaceState(null, "", "#s=" + s.id);
@@ -635,7 +696,7 @@ function renderLibrary() {
   const order = Object.keys(groups).sort((a, b) => Math.max(...groups[b].map((s) => s.updated)) - Math.max(...groups[a].map((s) => s.updated)));
   lib.innerHTML = order.flatMap((g) => groups[g]).map((s) => `
     <div class="libitem" data-open="${s.id}" tabindex="0">
-      <span class="pill red">PART ${s.part}</span>
+      <span class="pill ${s.kind === "meme" ? "yellow" : "red"}">${s.kind === "meme" ? "MEME" : `PART ${s.part}`}</span>
       <div class="grow"><b>${esc(s.title)}</b><div class="sub">${esc(s.hook)}</div></div>
       <span class="muted" style="font-size:13px">${new Date(s.updated).toLocaleDateString()}</span>
     </div>`).join("");
@@ -686,7 +747,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 // ---------- start
-video = setupVideo({ $, $$, LS, log, copy, toast, esc, ask, cfg, GBASE, report, sleep, fmt, Cancelled, openScript });
+video = setupVideo({ $, $$, LS, log, copy, toast, esc, ask, cfg, GBASE, report, sleep, fmt, Cancelled, openScript, saveScript });
 renderStyles();
 setMode(state.mode);
 seg("countSeg", "count");

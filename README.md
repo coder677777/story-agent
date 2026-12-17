@@ -40,6 +40,16 @@ The key stays in your browser and only goes to Google.
 If the free key runs out for the day, the site gives you a prompt to paste into Claude and a box to paste
 the answer back. You can also pick **Paste from Claude** in Settings to always work that way.
 
+## Memes (option 3 on the home page)
+
+Quick relatable "When you…" meme videos, 6–9 seconds, like the Roblox-animation meme accounts: one caption on screen the
+whole time, a reaction shot, a white flash, then a dance-emote punchline on a stage. Pick a topic (or leave it blank), get
+meme ideas, press **🎬 Make this meme**. The AI plans the shots and caption; the 3D animation is free and builds in seconds.
+Edit the caption right on the video page, press **🧊 Redo shot** to change a shot, and copy the TikTok description.
+Music: **Beat** (built in) to preview with sound; for the most reach, export with **None** and add a trending sound in TikTok.
+Dance emotes: hype, robot, shuffle, floss, wave, groove, spin, pop, plus laugh, point & laugh, facepalm, shrug, salute,
+flex, panic and sneak. Sets: white room and the red/yellow stage, plus all the story sets.
+
 ## Make the video
 
 On any script press **🎬 Make the video**. It records the voiceover, gets a picture for each scene, lines up the timing,
