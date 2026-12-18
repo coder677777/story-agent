@@ -1,10 +1,10 @@
 // Story Agent: Video Studio. Turns a script into a vertical video right in the browser:
 // a plan for the pictures, a voiceover (free Gemini voice), pictures (AI, your own, or text cards),
 // timing, an animated preview, and an MP4 export. Every step shows live progress and logs what happened.
-import { VOICES, VOICE_STYLE, OLD_VOICE_STYLES, ART_STYLE, artPlanPrompt, clipPrompt, directorPrompt, shotPrompt } from "./prompts.js?v=1.9";
-import { createStage, VOCAB, normalizeDirection } from "./anim3d.js?v=1.9";
-import { alignVoice } from "./align.js?v=1.9";
-import { changeVoice } from "./voicefx.js?v=1.9";
+import { VOICES, VOICE_STYLE, OLD_VOICE_STYLES, ART_STYLE, artPlanPrompt, clipPrompt, directorPrompt, shotPrompt } from "./prompts.js?v=1.10";
+import { createStage, VOCAB, normalizeDirection } from "./anim3d.js?v=1.10";
+import { alignVoice } from "./align.js?v=1.10";
+import { changeVoice } from "./voicefx.js?v=1.10";
 
 export function setupVideo(ctx) {
   const { $, $$, LS, log, copy, toast, esc, ask, cfg, GBASE, report, sleep, fmt, Cancelled, openScript, saveScript } = ctx;
@@ -42,6 +42,8 @@ export function setupVideo(ctx) {
           <div id="vMemeBox" class="hidden">
             <p class="label">Caption (stays on screen the whole video)</p>
             <textarea id="vMemeCap" style="min-height:76px" maxlength="300"></textarea>
+            <div class="row" style="margin-top:8px;gap:8px;align-items:center"><span class="hint">Caption look</span>
+              <select id="vMemeStyle"><option value="outline">White with black outline</option><option value="box">White on black box (TikTok)</option></select></div>
             <p class="label" style="margin-top:14px">TikTok description</p>
             <div class="memedesc" id="vMemeDesc"></div>
             <div style="margin-top:8px"><button class="btn small" id="vMemeCopy">📋 Copy description + hashtags</button></div>
@@ -254,6 +256,7 @@ export function setupVideo(ctx) {
     $("#vPicsBox").classList.toggle("hidden", script.kind === "meme");
     if (script.kind === "meme") {
       $("#vMemeCap").value = script.caption || "";
+      $("#vMemeStyle").value = script.capStyle === "box" ? "box" : "outline";
       $("#vMemeDesc").textContent = [script.description, (script.hashtags || []).join(" ")].filter(Boolean).join("\n\n") || "(none)";
       $("#vMemeMusic").textContent = `🎵 ${script.music ? `Fits: ${script.music}. ` : ""}For the most reach, export with Music: None and add a trending sound in TikTok. Use Beat to preview with sound.`;
     }
@@ -308,6 +311,7 @@ export function setupVideo(ctx) {
   }
   $("#vMemeCap").oninput = () => { if (!isMeme()) return; cur.caption = $("#vMemeCap").value; cur.hook = cur.caption; cur.cover_text = [cur.caption]; if (!playing) draw(seekT); };
   $("#vMemeCap").onchange = () => { if (isMeme()) saveScript(cur); };
+  $("#vMemeStyle").onchange = () => { if (!isMeme()) return; cur.capStyle = $("#vMemeStyle").value; saveScript(cur); if (!playing) draw(seekT); };
   $("#vMemeCopy").onclick = () => copy($("#vMemeDesc").textContent, "Description copied.");
   function vlogReset() { $("#vLog").textContent = ""; }
   function refreshSteps() {
@@ -919,6 +923,14 @@ export function setupVideo(ctx) {
     g.font = `600 ${size}px Poppins, "Segoe UI", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
     g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
     const lines = wrap(text, W * 0.8), lh = size * 1.2, y0 = H * 0.6 - ((lines.length - 1) * lh) / 2;
+    if (cur.capStyle === "box") { // TikTok's "background" text: bold white on a snug black box per line
+      g.font = `700 ${size}px Poppins, "Segoe UI", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+      const pad = size * 0.32, r = size * 0.22;
+      g.fillStyle = "#000";
+      lines.forEach((l, k) => { const w = g.measureText(l).width + pad * 2, y = y0 + k * lh; g.beginPath(); g.roundRect(W / 2 - w / 2, y - lh / 2 - 1, w, lh + 2, r); g.fill(); });
+      g.fillStyle = "#fff"; lines.forEach((l, k) => g.fillText(l, W / 2, y0 + k * lh + size * 0.03));
+      g.restore(); return;
+    }
     g.shadowColor = "rgba(0,0,0,0.35)"; g.shadowBlur = size * 0.25; g.shadowOffsetY = size * 0.06;
     g.lineWidth = size * 0.13; g.strokeStyle = "#000";
     lines.forEach((l, k) => g.strokeText(l, W / 2, y0 + k * lh));

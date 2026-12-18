@@ -1,8 +1,8 @@
 import {
   STYLES, TWEAKS, ideasPrompt, ideasFromPromptPrompt, scriptPrompt, nextPartPrompt, tweakPrompt, memeIdeasPrompt,
-} from "./prompts.js?v=1.9";
-import { setupVideo } from "./video.js?v=1.9";
-import { VOCAB } from "./anim3d.js?v=1.9";
+} from "./prompts.js?v=1.10";
+import { setupVideo } from "./video.js?v=1.10";
+import { VOCAB } from "./anim3d.js?v=1.10";
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -82,7 +82,7 @@ class KeyError extends Error { constructor() { super("Gemini rejected the API ke
 class QuotaError extends Error {}
 
 // ---------- activity log (saved in this browser so you can copy it for Claude)
-const VERSION = "1.9";
+const VERSION = "1.10";
 const LOG = LS.get("log", []);
 function log(msg, bad = false) {
   const line = `${new Date().toLocaleTimeString()}  ${bad ? "✗ " : ""}${msg}`;
@@ -484,11 +484,11 @@ function renderMemes() {
 }
 function makeMeme(m) {
   const now = Date.now();
-  const shots = m.shots.map((s, i) => ({ ...s, i, dur: Math.min(6, Math.max(2, Number(s.dur) || 3.5)) }));
+  const shots = m.shots.map((s, i) => ({ ...s, i, dur: Math.min(m.shots.length === 1 ? 9 : 6, Math.max(2, Number(s.dur) || 3.5)) }));
   const s = {
     id: "s" + now.toString(36) + Math.random().toString(36).slice(2, 6), kind: "meme", created: now, updated: now,
     title: m.title || m.caption.split(/\s+/).slice(0, 5).join(" "), series: "😂 Memes", part: 1, style: "meme",
-    length: Math.round(shots.reduce((a, x) => a + x.dur, 0)), caption: m.caption, hook: m.caption, cover_text: [m.caption],
+    length: Math.round(shots.reduce((a, x) => a + x.dur, 0)), caption: m.caption, capStyle: m.capStyle === "box" ? "box" : "outline", hook: m.caption, cover_text: [m.caption],
     music: m.music || "", description: m.description || "", hashtags: Array.isArray(m.hashtags) ? m.hashtags : [],
     cast: m.cast || [], shots, scenes: shots.map((x) => ({ time: "", visual: x.what || "", camera: x.camera?.shot || "", vo: "", text: "", sound: "", clue: "" })),
     twist: "", ending_text: "", next_part: "", caption_text: "", prev: [], source: { meme: true },

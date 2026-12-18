@@ -27,7 +27,7 @@ export const VOCAB = {
     "reach", "hold_object", "think", "hands_on_head", "shiver", "turn_around", "sit_down", "stand_up", "sleep", "dance",
     "stare", "push_door", "hide_face", "tap_shoulder:<id>",
     "dance_hype", "dance_robot", "dance_shuffle", "dance_floss", "dance_wave", "dance_groove", "dance_spin", "dance_pop",
-    "laugh", "point_laugh", "facepalm", "shrug", "salute", "flex", "panic", "sneak", "dance_swipe", "dance_stage"],
+    "laugh", "point_laugh", "facepalm", "shrug", "salute", "flex", "panic", "sneak", "dance_swipe", "dance_stage", "dance_jig"],
   expressions: ["neutral", "happy", "smile", "sad", "crying", "shocked", "scared", "angry", "worried", "determined",
     "eyes_closed", "smirk", "proud", "confused", "tired"],
   holding: ["none", "ball", "thermos", "phone", "note", "flower", "box", "lantern", "ice_cream", "book", "cup", "key", "umbrella", "gift"],
@@ -996,6 +996,21 @@ function animate(S, t, dur) {
         c.body.position.y += bob; for (const l of c.legs) l.rotation.x = -bob * 1.4;
         if (expr === "neutral") expr = kb > 0.5 ? "eyes_closed" : "proud"; break;
       }
+      case "dance_jig": { // the "lil jig": side to side at ~138 bpm, 2 beats a side; fist pumped up to the chin on the weight side, other fist at the hip, double bounce, head tilts with it
+        const beat = 60 / 138, side = beat * 2, n = Math.floor(tt / side), u = (tt % side) / side;
+        const sOf = (k) => (k % 2 === 0 ? 1 : -1), sg = lerp(sOf(n - 1), sOf(n), ease(Math.min(1, u * 4)));
+        const pump = Math.pow(Math.abs(Math.sin((tt / beat) * PI)), 0.7);   // one pump + one bounce per beat
+        const kR = (sg + 1) / 2, kL = 1 - kR;                                   // how much each side is "up"
+        const upX = -1.5 - 0.32 * pump, lowX = -0.85 - 0.08 * pump;
+        R.rotation.x = lerp(lowX, upX, kR); R.rotation.z = lerp(0.18, 0.3, kR);
+        Lf.rotation.x = lerp(lowX, upX, kL); Lf.rotation.z = lerp(-0.18, -0.3, kL);
+        c.body.position.x += -sg * 0.13; c.body.position.y -= 0.04 + pump * 0.07;
+        c.spine.rotation.z = sg * 0.13; c.body.rotation.y = -sg * 0.12; c.neck.rotation.z = sg * 0.16; c.neck.rotation.x += pump * 0.06;
+        const tap = Math.max(0, Math.sin((tt / beat) * PI)) * 0.25;            // the free leg taps out, the weight leg bends
+        c.legs[1].rotation.z = lerp(0, 0.28 + tap, kL); c.legs[0].rotation.z = lerp(0, -0.28 - tap, kR);
+        c.legs[1].rotation.x = -pump * 0.18 * kR; c.legs[0].rotation.x = -pump * 0.18 * kL;
+        if (expr === "neutral") expr = "smile"; break;
+      }
       case "laugh": { const sh = Math.sin(tt * 22); R.rotation.x = -2.0; R.rotation.z = 0.6; c.spine.rotation.x += 0.2 + Math.abs(sh) * 0.06; c.body.position.y += Math.abs(sh) * 0.03; c.neck.rotation.x += 0.15; Lf.rotation.x = -0.5; Lf.rotation.z = -0.5; if (expr === "neutral") expr = "happy"; break; }
       case "point_laugh": { const sh = Math.sin(tt * 18); R.rotation.x = -1.5; Lf.rotation.x = -1.2; Lf.rotation.z = -0.9; c.spine.rotation.x += 0.12 + Math.abs(sh) * 0.06; c.body.position.y += Math.abs(sh) * 0.03; if (expr === "neutral") expr = "happy"; break; }
       case "facepalm": { const k = ease(seg(p, 0.1, 0.35)); R.rotation.x = -2.3 * k; R.rotation.z = 0.5 * k; c.neck.rotation.x += 0.35 * k; c.spine.rotation.x += 0.1 * k; if (expr === "neutral") expr = "tired"; break; }
@@ -1115,13 +1130,13 @@ function placeCamera(cam, S, t, dur) {
   pos.y = Math.max(0.15, pos.y);
   if (move === "tilt_up") look.y += -0.7 + 0.9 * e; if (move === "tilt_down") look.y += 0.7 - 0.9 * e;
   if (move === "handheld" || S.has("shake")) { const a = S.has("shake") ? 0.05 : 0.018; pos.x += noise(t * 1.3, 1) * a; pos.y += noise(t * 1.1, 4) * a; look.x += noise(t * 0.9, 7) * a; }
-  if (camS.meme && target && kind !== "wide" && kind !== "establishing") {
+  if (camS.meme && target && kind !== "establishing") {
     // meme framing: full figure from slightly below, head in the upper third so the caption sits over the body
     const hgt = target.height, base = target.root.position;
-    const lk = new THREE.Vector3(base.x, base.y + hgt * 0.52, base.z);
-    const dd = (kind === "close" || kind === "extreme_close" ? 3.1 : 4.3) * (hgt / 1.7) * (move === "push_in" ? 1.1 - 0.14 * e : move === "pull_out" ? 0.96 + 0.14 * e : 1);
+    const lk = new THREE.Vector3(base.x, base.y + hgt * (kind === "wide" ? 0.44 : 0.52), base.z);
+    const dd = (kind === "close" || kind === "extreme_close" ? 3.1 : kind === "wide" ? 3.7 : 4.3) * (hgt / 1.7) * (move === "push_in" ? 1.1 - 0.14 * e : move === "pull_out" ? 0.96 + 0.14 * e : 1);
     const a2 = ang * 0.6;
-    pos.set(lk.x + Math.sin(a2) * dd, base.y + hgt * 0.4, lk.z + Math.cos(a2) * dd);
+    pos.set(lk.x + Math.sin(a2) * dd, base.y + hgt * (kind === "wide" ? 0.26 : 0.4), lk.z + Math.cos(a2) * dd);
     if (move === "handheld" || S.has("shake")) { pos.x += noise(t * 1.3, 1) * 0.02; pos.y += noise(t * 1.1, 4) * 0.02; }
     look.copy(lk);
     if (S.ctx.inside && S.ctx.roomBack != null) pos.z = Math.max(pos.z, S.ctx.roomBack + 0.8);

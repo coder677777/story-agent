@@ -366,9 +366,12 @@ ${avoid.length ? `- Do NOT reuse these captions: ${avoid.map((a) => `"${a}"`).jo
 THE VIDEO (use only these values)
 ${V}
 - Most memes are ONE shot of 6-8 seconds: the character just dances on loop ("dance_stage" is the signature move:
-  hands thrown up side to side, then rolling fists; also dance_swipe, dance_hype, dance_groove, dance_shuffle).
+  hands thrown up side to side, then rolling fists; "dance_jig" is the "lil jig": side-to-side fist pumps with a bounce,
+  perfect for "so you gotta hit a lil jig" captions; also dance_swipe, dance_hype, dance_groove, dance_shuffle).
 - Use TWO shots only when the joke needs the setup shown: shot 1 (2.5-3.5s) the reaction (dance_swipe, laugh, panic,
   facepalm, with a parent/sibling staring), shot 2 (3.5-4.5s) the dance on "stage".
+- For dance_jig use set "street" (a suburb street), expression "smile" and camera shot "wide" (full body); for dance_stage use "stage".
+- "capStyle": "box" (white text on a black box, how the jig trend looks) or "outline" (white text, black outline). Mix both.
 - Sets: "stage" for the dance, or the place in the caption (classroom, bedroom, kitchen, white_room, street, park).
 - Camera "medium", move "static" or "push_in". 1-2 characters. Cast: teens with bright outfits, varied skin tones and hair.
 
@@ -377,7 +380,7 @@ THE POST (what goes under the video)
 - "hashtags": 3-5, always "#fyp" and "#relatable" plus 1-3 that fit (#roblox #meme #school #finals #funny).
 
 Return JSON only:
-{"memes": [{"caption": "...", "title": "2-4 word name", "music": "the kind of trending sound that fits, e.g. fast phonk",
+{"memes": [{"caption": "...", "capStyle": "outline", "title": "2-4 word name", "music": "the kind of trending sound that fits, e.g. fast phonk",
   "cast": [{"id": "...", "name": "...", "age": "teen", "skin": "#...", "hair": {"style": "...", "color": "#..."}, "shirt": "#...", "pants": "#...", "shoes": "#...", "extra": "none", "chest_button": "none"}],
   "shots": [{"dur": 7, "what": "...", "set": "stage", "time": "day", "weather": "clear", "mood_light": "normal",
     "characters": [{"id": "...", "pos": "center", "pose": "stand", "facing": "camera", "action": "dance_stage", "expression": "proud", "holding": "none"}],
