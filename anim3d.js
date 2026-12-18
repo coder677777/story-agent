@@ -11,14 +11,14 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 
 // ---------- the vocabulary the AI director may use
 export const VOCAB = {
-  sets: ["white_room", "stage", "street", "park", "house_inside", "bedroom", "bathroom", "kitchen", "classroom", "school_hall", "stadium", "hospital",
+  sets: ["white_room", "stage", "suburb", "street", "park", "house_inside", "bedroom", "bathroom", "kitchen", "classroom", "school_hall", "stadium", "hospital",
     "attic", "night_road", "forest", "graveyard", "store", "rooftop", "beach", "void"],
   times: ["day", "sunset", "night", "dawn"],
   weather: ["clear", "rain", "snow", "fog", "storm"],
   moods: ["normal", "warm", "cold", "eerie_green", "red_alert", "dreamy"],
   ages: ["baby", "kid", "teen", "adult", "elder"],
   hair: ["short", "spiky", "long", "ponytail", "bun", "curly", "bald", "cap", "beanie", "messy"],
-  extras: ["none", "glasses", "scarf", "beard", "mustache", "hoodie", "backpack", "bow", "headphones", "apron", "tie"],
+  extras: ["none", "glasses", "scarf", "beard", "mustache", "hoodie", "backpack", "bow", "headphones", "apron", "tie", "jacket"],
   positions: ["center", "left", "right", "far_left", "far_right", "front", "back", "back_left", "back_right",
     "bench", "bed", "chair", "sofa", "table", "mirror", "in_mirror", "goal", "penalty_spot", "stands", "door", "window", "desk", "car", "box"],
   poses: ["stand", "sit", "lie", "kneel"],
@@ -112,10 +112,48 @@ const EXPR = {
   confused: { eye: "open", eh: 1, brow: 0.2, by: -4, mouth: "small", tilt: 1 },
   tired: { eye: "open", eh: 0.45, brow: 0.15, by: 2, mouth: "flat" },
 };
-function faceTexture(skin, exprName, blink, extras, hairCol) {
+// the classic Roblox look: flat skin, round white eyes with small pupils, thin brows, a toothy open grin
+function robloxFace(skin, e, blink) {
+  return canvasTex(256, 256, (g, W) => {
+    g.fillStyle = "#" + color(skin, "#e0ac69").getHexString(); g.fillRect(0, 0, W, W);
+    const ink = "#151318", EY = 112, EX = [90, 166];
+    for (const [n, x] of EX.entries()) {
+      const side = n === 0 ? -1 : 1, mode = blink && e.eye !== "closed" ? "closed" : e.eye;
+      g.strokeStyle = ink; g.fillStyle = ink; g.lineCap = "round"; g.lineWidth = 7;
+      if (mode === "closed" || mode === "happy") { g.beginPath(); g.arc(x, EY + (mode === "happy" ? 10 : -2), 16, mode === "happy" ? PI * 1.12 : PI * 0.12, mode === "happy" ? PI * 1.88 : PI * 0.88); g.stroke(); }
+      else if (mode === "squeeze") { g.beginPath(); g.moveTo(x - 16, EY - 8); g.lineTo(x + 4 * side, EY); g.lineTo(x - 16, EY + 8); g.stroke(); }
+      else {
+        const rx = mode === "wide" ? 21 : 18, ry = (mode === "wide" ? 25 : 22) * Math.min(1.15, e.eh || 1);
+        g.fillStyle = "#ffffff"; g.beginPath(); g.ellipse(x, EY, rx, ry, 0, 0, 2 * PI); g.fill();
+        g.lineWidth = 5; g.beginPath(); g.ellipse(x, EY, rx, ry, 0, 0, 2 * PI); g.stroke();
+        const pr = mode === "wide" ? 6.5 : 8.5; g.fillStyle = ink; g.beginPath(); g.ellipse(x + side * -1, EY + 2 + (e.look || 0) * 0.4, pr, pr * 1.15, 0, 0, 2 * PI); g.fill();
+        g.fillStyle = "#fff"; g.beginPath(); g.arc(x + 2, EY - 2, 2.4, 0, 2 * PI); g.fill();
+      }
+      g.save(); g.translate(x, 72 + (e.by || 0) * 0.8); g.rotate(side * (e.brow || 0) * 0.9); g.fillStyle = ink;
+      g.beginPath(); g.roundRect ? g.roundRect(-17, -3.5, 34, 7, 3.5) : g.rect(-17, -3.5, 34, 7); g.fill(); g.restore();
+    }
+    if (e.tears) { g.fillStyle = "rgba(120,190,255,0.95)"; for (const x of EX) { g.beginPath(); g.moveTo(x - 5, EY + 20); g.quadraticCurveTo(x - 9, 190, x - 1, 212); g.quadraticCurveTo(x + 7, 190, x + 3, EY + 20); g.fill(); } }
+    if (e.sweat) { g.fillStyle = "rgba(140,200,255,0.95)"; g.beginPath(); g.moveTo(218, 50); g.quadraticCurveTo(230, 72, 218, 80); g.quadraticCurveTo(206, 72, 218, 50); g.fill(); }
+    const MY = 176; g.strokeStyle = ink; g.lineWidth = 6; g.lineCap = "round"; g.lineJoin = "round";
+    const grin = (w, d) => { g.beginPath(); g.moveTo(128 - w, MY - 4); g.quadraticCurveTo(128, MY + 2, 128 + w, MY - 4); g.quadraticCurveTo(128 + w * 0.7, MY + d, 128, MY + d); g.quadraticCurveTo(128 - w * 0.7, MY + d, 128 - w, MY - 4); g.closePath();
+      g.fillStyle = "#3a1416"; g.fill(); g.save(); g.clip(); g.fillStyle = "#ffffff"; g.fillRect(128 - w, MY - 10, w * 2, 12); g.restore(); g.stroke(); };
+    switch (e.mouth) {
+      case "smile": case "bigsmile": grin(e.mouth === "bigsmile" ? 34 : 28, e.mouth === "bigsmile" ? 30 : 24); break;
+      case "o": g.fillStyle = "#3a1416"; g.beginPath(); g.ellipse(128, MY + 6, 12, 16, 0, 0, 2 * PI); g.fill(); g.stroke(); break;
+      case "frown": g.beginPath(); g.arc(128, MY + 22, 20, PI * 1.2, PI * 1.8); g.stroke(); break;
+      case "wobble": g.beginPath(); g.moveTo(108, MY + 4); for (let i = 0; i <= 8; i++) g.lineTo(108 + i * 5, MY + (i % 2 ? -3 : 4)); g.stroke(); break;
+      case "smirk": g.beginPath(); g.moveTo(110, MY + 4); g.quadraticCurveTo(136, MY + 8, 150, MY - 8); g.stroke(); break;
+      case "small": g.beginPath(); g.moveTo(118, MY + 4); g.lineTo(138, MY + 2); g.stroke(); break;
+      case "relaxed": g.beginPath(); g.moveTo(112, MY); g.quadraticCurveTo(128, MY + 12, 144, MY); g.stroke(); break;
+      default: g.beginPath(); g.moveTo(108, MY + 2); g.quadraticCurveTo(128, MY + 10, 148, MY + 2); g.stroke();
+    }
+  });
+}
+function faceTexture(skin, exprName, blink, extras, hairCol, style) {
   const e = EXPR[exprName] || EXPR.neutral;
-  const k = `${color(skin, "#f1c27d").getHexString()}|${exprName}|${blink}|${extras}|${hairCol}`;
+  const k = `${color(skin, "#f1c27d").getHexString()}|${exprName}|${blink}|${extras}|${hairCol}|${style || ""}`;
   if (FACE.has(k)) return FACE.get(k);
+  if (style === "roblox") { const t = robloxFace(skin, e, blink); FACE.set(k, t); return t; }
   const t = canvasTex(256, 256, (g, W) => {
     const sk = "#" + color(skin, "#f1c27d").getHexString();
     g.fillStyle = sk; g.fillRect(0, 0, W, W);
@@ -177,7 +215,75 @@ const AGES = {
   baby: { s: 0.46, head: 0.5 }, kid: { s: 0.8, head: 0.56 }, teen: { s: 0.94, head: 0.52 },
   adult: { s: 1.06, head: 0.5 }, elder: { s: 1.0, head: 0.5, hunch: 0.16 },
 };
+// Roblox R6 proportions: legs 1x2, torso 2x2, arms 1x2, head ~1.2 (studs), limbs flush to the torso
+function buildR6(spec, rand) {
+  const U = spec.age === "baby" ? 0.19 : spec.age === "kid" ? 0.26 : spec.age === "elder" ? 0.3 : 0.31;
+  const hairCol = spec.hair?.color || "#171214";
+  const skin = spec.skin || "#e0ac69", shirt = spec.shirt || "#2f7d86", pants = spec.pants || "#1f2433", shoes = spec.shoes || "#f2f2f2";
+  const extras = (Array.isArray(spec.extra) ? spec.extra.join(" ") : String(spec.extra || "")).toLowerCase();
+  const jacket = /jacket|hoodie/.test(extras);
+  const D = { legH: 2 * U, legW: U * 0.8, torsoH: 2 * U, torsoW: 1.76 * U, torsoD: 0.95 * U, armW: U * 0.66, armH: 2 * U, head: 1.22 * U };
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const hips = new THREE.Group(); hips.position.y = D.legH; body.add(hips);
+  const spine = new THREE.Group(); hips.add(spine);
+  const sm = mat(shirt, { rough: 0.85 });
+  mesh(rbox(D.torsoW, D.torsoH, D.torsoD, 0.035 * U / 0.31), sm, 0, D.torsoH / 2, 0, spine);
+  const fz = D.torsoD / 2 + 0.004;
+  if (jacket) {   // open jacket over a white tee, like the meme avatars
+    mesh(rbox(0.66 * U, D.torsoH * 0.985, 0.012, 0.004), mat(spec.undershirt || "#f4f4f2", { rough: 0.9 }), 0, D.torsoH * 0.5, fz, spine);
+    for (const sx of [-1, 1]) { const l = mesh(rbox(0.1 * U, 0.75 * U, 0.016, 0.004), mat(darker(shirt, 0.72)), sx * 0.38 * U, D.torsoH - 0.42 * U, fz + 0.003, spine); l.rotation.z = sx * 0.32; }
+    mesh(rbox(0.66 * U, 0.12 * U, 0.016, 0.004), mat(darker(shirt, 0.8)), 0, D.torsoH - 0.06 * U, fz + 0.002, spine);
+  }
+  if (/tie/.test(extras)) mesh(rbox(0.16 * U, D.torsoH * 0.6, 0.02, 0.01), mat("#b8312f"), 0, D.torsoH * 0.62, fz + 0.006, spine);
+  if (/backpack/.test(extras)) mesh(rbox(D.torsoW * 0.75, D.torsoH * 0.75, 0.5 * U, 0.05), mat("#d9534f"), 0, D.torsoH * 0.5, -D.torsoD / 2 - 0.25 * U, spine);
+  if (/scarf/.test(extras)) mesh(rbox(D.torsoW * 0.8, 0.3 * U, D.torsoD * 1.15, 0.04), mat("#c0392b"), 0, D.torsoH - 0.1 * U, 0, spine);
+  if (/apron/.test(extras)) mesh(rbox(D.torsoW * 0.8, D.torsoH * 0.85, 0.02, 0.01), mat("#f4f1ea"), 0, D.torsoH * 0.45, fz, spine);
+  const neck = new THREE.Group(); neck.position.y = D.torsoH; spine.add(neck);
+  const head = new THREE.Group(); neck.add(head);
+  const h = D.head, skinM = mat(skin, { rough: 0.75 });
+  const faceM = new THREE.MeshStandardMaterial({ map: faceTexture(skin, "neutral", 0, extras, hairCol, "roblox"), roughness: 0.75 });
+  mesh(rbox(h, h, h, 0.24 * h, 5), [skinM, skinM, skinM, skinM, faceM, skinM], 0, h * 0.5, 0, head);
+  buildHair(head, spec.hair?.style || "short", hairCol, h, rand, extras, true);
+  if (/bow/.test(extras)) { const bw = mesh(rbox(h * 0.42, h * 0.18, h * 0.12, 0.04), mat("#ff5c8a"), h * 0.28, h * 1.08, h * 0.1, head); bw.rotation.z = 0.3; }
+  if (/headphones/.test(extras)) { mesh(rbox(h * 1.2, h * 0.08, h * 0.14, 0.03), mat("#222"), 0, h * 1.04, 0, head); for (const sx of [-1, 1]) mesh(rbox(h * 0.14, h * 0.32, h * 0.32, 0.05), mat("#222"), sx * h * 0.56, h * 0.5, 0, head); }
+  if (/glasses/.test(extras)) { for (const sx of [-1, 1]) mesh(rbox(h * 0.3, h * 0.2, 0.01, 0.01), mat("#1b1b1f", { opacity: 0.85 }), sx * h * 0.2, h * 0.56, h / 2 + 0.006, head); }
+  const arms = [];
+  for (const sx of [1, -1]) {   // index 0 = left (+x), 1 = right (-x)
+    const AW = U * 0.66;   // slimmer limbs than classic R6, like today's meme avatars
+    const a = new THREE.Group(); a.position.set(sx * (D.torsoW / 2 + AW / 2 + 0.004), D.torsoH - AW / 2, 0); spine.add(a);
+    const UP = U * 0.88;
+    mesh(rbox(AW, UP + AW / 2, AW, 0.03 * U / 0.31), sm, 0, AW / 2 - (UP + AW / 2) / 2, 0, a);
+    const elbow = new THREE.Group(); elbow.position.y = AW / 2 - UP; a.add(elbow);
+    mesh(rbox(AW * 0.97, U * 0.86, AW * 0.97, 0.03 * U / 0.31), sm, 0, -U * 0.4, 0, elbow);
+    const hand = new THREE.Group(); hand.position.y = -U * 0.82 - U * 0.17; elbow.add(hand);
+    mesh(rbox(AW * 0.94, U * 0.36, AW * 0.94, 0.05 * U), skinM, 0, 0, 0, hand);
+    arms.push({ g: a, hand, elbow });
+  }
+  const legs = [], pm = mat(pants, { rough: 0.9 });
+  for (const sx of [1, -1]) {
+    const LW = U * 0.8;
+    const l = new THREE.Group(); l.position.set(sx * U * 0.45, D.legH, 0); body.add(l);
+    mesh(rbox(LW, U * 1.64, LW, 0.02), pm, 0, -U * 0.82, 0, l);
+    mesh(rbox(LW * 1.03, U * 0.36, LW * 1.12, 0.04 * U), mat(shoes, { rough: 0.6 }), 0, -U * 1.82, 0.02, l);
+    mesh(rbox(LW * 1.05, U * 0.09, LW * 1.14, 0.01), mat(darker(shoes, 0.35)), 0, -U * 1.96, 0.02, l);
+    legs.push(l);
+  }
+  root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return {
+    id: spec.id, spec, root, body, hips, spine, neck, head, arms, legs, D, S: U / 0.33, faceM, button: null, buttonLight: null, extras, hairCol, skin, faceStyle: "roblox",
+    height: D.legH + D.torsoH + h, seed: hash(spec.id || "x"),
+    setFace(expr, blink) { const m = faceTexture(skin, expr, blink ? 1 : 0, extras, hairCol, "roblox"); if (faceM.map !== m) { faceM.map = m; faceM.needsUpdate = true; } },
+    reset() {
+      root.rotation.set(0, root.rotation.y, 0); body.position.set(0, 0, 0); body.rotation.set(0, 0, 0);
+      spine.rotation.set(0, 0, 0); neck.rotation.set(0, 0, 0); head.rotation.set(0, 0, 0);
+      for (const a of arms) { a.g.rotation.set(0, 0, 0); a.elbow.rotation.set(0, 0, 0); } for (const l of legs) l.rotation.set(0, 0, 0);
+    },
+    headWorld(v = new THREE.Vector3()) { return head.getWorldPosition(v).add(new THREE.Vector3(0, h * 0.5, 0)); },
+    chestWorld(v = new THREE.Vector3()) { return spine.getWorldPosition(v).add(new THREE.Vector3(0, D.torsoH * 0.5, 0)); },
+  };
+}
 function buildCharacter(spec, rand) {
+  if (spec.rig === "r6") return buildR6(spec, rand);
   const age = AGES[spec.age] || AGES.kid, S = age.s;
   const hairCol = spec.hair?.color || (spec.age === "elder" ? "#cfcfcf" : "#3b2a20");
   const skin = spec.skin || "#f1c27d", shirt = spec.shirt || "#4a7bd0", pants = spec.pants || "#2e3548", shoes = spec.shoes || "#2b2b2b";
@@ -244,8 +350,20 @@ function buildCharacter(spec, rand) {
   };
   return c;
 }
-function buildHair(head, style, hc, h, rand, extras) {
+function buildHair(head, style, hc, h, rand, extras, r6) {
   const m = mat(hc, { rough: 0.85 });
+  if (r6 && /^(messy|spiky|short|curly)$/.test(style)) {   // anime-style volume: a shell bigger than the head, bangs over the forehead, tufts on top
+    const tuft = (w, hh, d, x, y, z, rx, ry, rz) => { const s = mesh(rbox(w * h, hh * h, d * h, 0.05 * h), m, x * h, y * h, z * h, head); s.rotation.set(rx, ry, rz); return s; };
+    tuft(1.1, 0.3, 1.08, 0, 1.0, -0.02, 0, 0, 0);                  // crown
+    tuft(1.1, 0.66, 0.2, 0, 0.72, -0.47, 0, 0, 0);                 // back
+    for (const sx of [-1, 1]) tuft(0.12, 0.46, 0.9, sx * 0.54, 0.8, -0.05, 0, 0, sx * 0.05);   // sides over the ears
+    const bangs = style === "short" ? 3 : 5;
+    for (let i = 0; i < bangs; i++) { const u = i / (bangs - 1) - 0.5; const b = tuft(0.27, style === "short" ? 0.22 : 0.34, 0.12, u * 0.86, style === "short" ? 0.92 : 0.86, 0.5, -0.08, 0, u * -0.7 + (rand() - 0.5) * 0.25); b.scale.x = 1; }
+    const tops = style === "short" ? 2 : style === "spiky" ? 7 : 4;
+    for (let i = 0; i < tops; i++) { const a = (i / tops) * PI * 2 + rand(); tuft(0.4, style === "spiky" ? 0.4 : 0.16, 0.4, Math.cos(a) * 0.28, 1.1 + rand() * 0.03, Math.sin(a) * 0.26 - 0.04, (rand() - 0.5) * (style === "spiky" ? 0.6 : 0.2), rand() * 2, (rand() - 0.5) * (style === "spiky" ? 0.6 : 0.2)); }
+    if (style === "curly") for (let i = 0; i < 12; i++) { const a = (i / 12) * PI * 2; tuft(0.3, 0.3, 0.3, Math.cos(a) * 0.5, 0.98 + Math.sin(i * 1.7) * 0.05, Math.sin(a) * 0.5 - 0.05, 0, 0, 0); }
+    return;
+  }
   const top = () => mesh(rbox(h * 1.06, h * 0.24, h * 1.0, 0.06), m, 0, h * 0.97, -h * 0.01, head);
   const back = (len = 0.62) => mesh(rbox(h * 1.06, h * len, h * 0.17, 0.05), m, 0, h * (0.98 - len / 2), -h * 0.46, head);
   const fringe = () => mesh(rbox(h * 1.06, h * 0.13, h * 0.14, 0.04), m, 0, h * 0.88, h * 0.43, head);
@@ -352,6 +470,34 @@ function buildProp(name, rand, opts = {}) {
   }
   return g;
 }
+function hazeSky() {
+  return tex("hazesky", 16, 256, (g) => { const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, "#9fc0e4"); gr.addColorStop(0.55, "#cfdeee"); gr.addColorStop(1, "#e6ecf2"); g.fillStyle = gr; g.fillRect(0, 0, 16, 256); });
+}
+// low-poly game tree: chunky flat-shaded clusters
+function lowTree(parent, x, z, s, rand, c = "#8ccf68") {
+  const t = new THREE.Group(); t.position.set(x, 0, z); t.scale.setScalar(s); parent.add(t);
+  mesh(rbox(0.26, 1.7, 0.26, 0.03), mat("#7a5638"), 0, 0.85, 0, t);
+  const leaf = mat(c, { flat: true, rough: 0.9 }), leaf2 = mat(darker(c, 0.86), { flat: true, rough: 0.9 });
+  for (const [px, py, pz, r, m] of [[0, 2.3, 0, 1.05, leaf], [0.75, 1.95, 0.2, 0.75, leaf2], [-0.7, 2.0, -0.1, 0.8, leaf], [0.1, 2.95, -0.1, 0.72, leaf2], [-0.2, 1.8, 0.6, 0.6, leaf]]) {
+    const b = mesh(geo("ico" + r, () => new THREE.IcosahedronGeometry(r, 0)), m, px, py, pz, t); b.rotation.set(rand() * 3, rand() * 3, 0);
+  }
+  return t;
+}
+function suburbHouse(g, x, z, w, wall, trim, roof, rand) {
+  const H = new THREE.Group(); H.position.set(x, 0, z); g.add(H);
+  const hh = 4.6, d = 4;
+  block(H, w, hh, d, wall, 0, 0, 0, { r: 0.03 });
+  for (let k = 1; k < 9; k++) block(H, w + 0.02, 0.03, d + 0.02, darker(wall, 0.9), 0, k * 0.5, 0, { r: 0 });   // siding lines
+  block(H, w + 0.3, 0.16, d + 0.3, trim, 0, hh * 0.5, 0, { r: 0.02 });
+  const r = mesh(geo("sroof" + w, () => new THREE.ConeGeometry(w * 0.75, 1.6, 4)), mat(roof, { flat: true }), 0, hh + 0.8, 0, H); r.rotation.y = PI / 4; r.scale.z = d / w;
+  for (const fy of [1.1, 3.4]) for (const wx of [-w * 0.28, w * 0.28]) {
+    block(H, 0.95, 1.2, 0.08, trim, wx, fy - 0.6, d / 2);
+    mesh(rbox(0.75, 1.0, 0.05, 0.01), mat("#4a5a6e", { rough: 0.25 }), wx, fy, d / 2 + 0.03, H, { cast: false });
+    block(H, 0.04, 1.0, 0.06, trim, wx, fy - 0.5, d / 2 + 0.05);
+  }
+  block(H, 0.9, 1.9, 0.08, trim, 0, 0, d / 2);
+  return H;
+}
 function treeInto(parent, x, z, rand, o = {}) {
   const t = new THREE.Group(); t.position.set(x, 0, z); parent.add(t);
   const hgt = 1.4 + rand() * 1.4, kind = o.kind || (rand() < 0.3 ? "pine" : "round");
@@ -439,6 +585,27 @@ function buildSet(name, ctx) {
     case "street": case "park": case "graveyard": case "forest": case "beach": case "rooftop": case "night_road": case "stadium": break;
   }
   switch (name) {
+    case "suburb": {   // a Roblox-style suburb street: asphalt, curb, white fence, pastel two-storey houses, low-poly trees, a pole and wires
+      ctx.haze = true;
+      ground("#93c56e");
+      mesh(geo("sbRoad", () => new THREE.PlaneGeometry(90, 14)), mat("#9a9ea4", { rough: 0.95 }), 0, 0.012, 1.5, g, { cast: false }).rotation.x = -PI / 2;
+      block(g, 90, 0.16, 2.2, "#cfd2d6", 0, 0, -6.4, { r: 0.02 });   // sidewalk
+      block(g, 90, 0.2, 0.25, "#b9bcc1", 0, 0, -5.4, { r: 0.02 });   // curb
+      for (let x = -24; x <= 24; x += 0.55) block(g, 0.1, 0.95, 0.06, "#f3f3f1", x, 0.16, -7.6, { r: 0.01 });   // picket fence
+      for (const fy of [0.45, 0.85]) block(g, 48.5, 0.08, 0.05, "#f3f3f1", 0, 0.16 + fy, -7.65, { r: 0.01 });
+      block(g, 90, 0.55, 0.7, "#6fae55", 0, 0, -8.3, { r: 0.08 });   // hedge
+      const H = [["#b8d2ea", "#ffffff", "#e49a86"], ["#f4f2ee", "#c9463d", "#c0605a"], ["#cfe3d6", "#ffffff", "#8b6f62"], ["#f1e2b8", "#ffffff", "#d0806a"], ["#c9d4f0", "#ffffff", "#b5655a"]];
+      [-17, -9.5, -2, 6, 13.5, 21].forEach((x, i) => { const c = H[(i + 1) % H.length]; suburbHouse(g, x + (rand() - 0.5), -14 - rand() * 1.5, 6.2, c[0], c[1], c[2], rand); });
+      lowTree(g, 2.4, -9.6, 1.35, rand); lowTree(g, -5.5, -9.4, 1.15, rand); lowTree(g, 10, -10, 1.3, rand); lowTree(g, -12, -10, 1.25, rand); lowTree(g, 17, -9.8, 1.1, rand);
+      // wooden utility pole with wires, and a black street lamp
+      block(g, 0.24, 9, 0.24, "#8b6b4b", -2.2, 0, -4.9, { r: 0.03 }); block(g, 2.2, 0.16, 0.16, "#8b6b4b", -2.2, 8.1, -4.9);
+      for (const wy of [8.3, 7.7]) { const wire = mesh(geo("wire", () => new THREE.CylinderGeometry(0.015, 0.015, 30, 4)), mat("#2a2a2e"), 12.8, wy, -4.9, g, { cast: false }); wire.rotation.z = PI / 2 + 0.03; }
+      const lamp = new THREE.Group(); lamp.position.set(-2.6, 0, -5.2); g.add(lamp);
+      block(lamp, 0.14, 5.2, 0.14, "#202226", 0, 0, 0, { r: 0.02 }); block(lamp, 1.3, 0.1, 0.12, "#202226", 0.6, 5.1, 0); block(lamp, 0.5, 0.14, 0.3, "#202226", 1.2, 4.98, 0);
+      clouds(g, rand, night);
+      add("door", 0, -12); add("bench", 2.2, -6.2);
+      break;
+    }
     case "street": {
       ground("#78b45a");
       block(g, 60, 0.04, 3.0, "#cfcac2", 0, 0, 0.2, { r: 0.01 }); // sidewalk
@@ -730,6 +897,11 @@ function lightScene(scene, shot, ctx) {
   scene.add(sun, sun.target);
   const fill = new THREE.DirectionalLight(tint || (time === "night" ? "#6f8cff" : "#ffe6cc"), tint ? 1.3 : 0.45); fill.position.set(-4, 3, 8); scene.add(fill);
   const rim = new THREE.DirectionalLight(time === "night" ? "#88aaff" : "#ffffff", time === "night" ? 0.9 : 0.6); rim.position.set(0, 5, -9); scene.add(rim);
+  if (ctx.meme && !ctx.inside && time !== "night") {
+    hemi.color.set("#f2f6ff"); hemi.groundColor.set("#a49e92"); hemi.intensity = 1.45;
+    sun.color.set("#fff8ee"); sun.intensity = 1.55; sun.position.set(3.5, 10, 9); sun.shadow.radius = 7;
+    fill.color.set("#ffffff"); fill.intensity = 0.55; rim.intensity = 0.35;
+  }
   if (ctx.bright) { hemi.intensity = 1.05; hemi.color.set("#ffffff"); hemi.groundColor.set("#c9d0db"); sun.intensity = 1.6; sun.position.set(4, 9, 6); }
   if (ctx.voidSet) { const sp = new THREE.SpotLight(tint || "#ffffff", 38, 20, 0.45, 0.6, 1.3); sp.position.set(0, 9, 2); sp.target.position.set(0, 0, 0); sp.castShadow = true; scene.add(sp, sp.target); hemi.intensity = 0.15; sun.intensity = 0.2; }
   let pulse = null;
@@ -781,9 +953,10 @@ function buildShot(dir, shot, i) {
   const has = (n) => fx.some((f) => f === n || f.startsWith(n + ":"));
   const chars = (shot.characters || []).filter((c) => c && c.id);
   const ctx = { g: new THREE.Group(), rand, night, time, props: {}, propsWanted: (shot.props || []).map(String), inside: false,
-    inMirror: chars.some((c) => c.pos === "in_mirror") };
+    inMirror: chars.some((c) => c.pos === "in_mirror"), meme: !!shot.camera?.meme };
   scene.add(ctx.g);
-  const setName = VOCAB.sets.includes(shot.set) ? shot.set : "void";
+  let setName = VOCAB.sets.includes(shot.set) ? shot.set : "void";
+  if (ctx.meme && (setName === "street" || setName === "park")) setName = "suburb";   // memes use the Roblox-style suburb
   const A = buildSet(setName, ctx);
   // sky / background / fog
   const sky = skyTexture(time, shot.mood_light);
@@ -791,6 +964,7 @@ function buildShot(dir, shot, i) {
   const fogC = new THREE.Color(ctx.voidSet ? "#0b0c12" : ({ day: "#d6ebff", sunset: "#f6b48b", night: "#141c3a", dawn: "#f2c6b4" }[time]));
   const foggy = has("fog") || shot.weather === "fog" || ctx.fogExtra;
   scene.fog = new THREE.Fog(ctx.bright ? new THREE.Color("#e8ecf2") : fogC, ctx.inside ? 12 : foggy ? 3 : 16, ctx.inside ? 40 : foggy ? 22 : 70);
+  if (ctx.haze && !night) { scene.background = hazeSky(); scene.fog = new THREE.Fog(new THREE.Color("#dfe6ee"), 9, 46); }
   if (night && !ctx.inside && !ctx.voidSet) starsInto(scene, rand);
   const lights = lightScene(scene, { ...shot, time }, ctx);
   // characters
@@ -798,6 +972,7 @@ function buildShot(dir, shot, i) {
   const actors = [];
   chars.forEach((cs, k) => {
     const spec = { ...(cast.get(cs.id) || { id: cs.id, name: cs.id }) };
+    if (ctx.meme) spec.rig = "r6";
     if (has("button_grey")) spec.chest_button = spec.chest_button && spec.chest_button !== "none" ? "grey" : spec.chest_button;
     const c = buildCharacter(spec, rng(hash(cs.id)));
     const anchorName = parseRef(cs.pos).name;
@@ -855,7 +1030,7 @@ function ghostify(c) {
   c.ghost = true;
   // keep the face texture swap working on the ghost face material
   const fm = c.head.children[0].material[4]; c.faceM = fm;
-  c.setFace = (expr, blink) => { const m = faceTexture(c.skin, expr, blink ? 1 : 0, c.extras, c.hairCol); if (fm.map !== m) { fm.map = m; fm.needsUpdate = true; } };
+  c.setFace = (expr, blink) => { const m = faceTexture(c.skin, expr, blink ? 1 : 0, c.extras, c.hairCol, c.faceStyle); if (fm.map !== m) { fm.map = m; fm.needsUpdate = true; } };
 }
 
 // "Cheat to camera": people facing each other also turn partly toward the lens so their faces read
@@ -888,10 +1063,13 @@ export function tempoWarp(bpm, nat) {
 export const DANCE_ARMS = { down: [0, -0.06], forward: [-1.5, 0], chest: [-1.3, 0.45], chin: [-1.85, 0.3], face: [-2.15, 0.8], across: [-1.35, 0.95],
   up: [-2.95, -0.1], head: [-0.6, -2.75], side: [0, -1.55], side_up: [-0.25, -2.3], side_down: [0, -0.75], hip: [0.25, -0.55],
   point: [-2.35, -0.15], point_side: [-0.2, -1.65], behind: [0.7, -0.1], wave: [-0.35, -2.55], shoulder: [-1.95, 0.55] };
+// with elbows: [shoulder x, shoulder z, elbow bend] for positions that look better bent
+const DANCE_ARMS_BENT = { chest: [-0.32, 0.12, -1.55], chin: [-0.55, 0.14, -2.0], face: [-0.95, 0.22, -2.15], across: [-0.45, 0.3, -1.55],
+  shoulder: [-0.6, 0.3, -1.95], hip: [0.15, -0.45, -1.2], head: [-0.4, -2.2, -1.1] };
 export const DANCE_LEGS = { stand: [0, 0], out: [0, -0.32], kick: [-0.95, 0], kick_side: [0, -0.75], knee: [-1.3, 0.05], back: [0.55, 0], cross: [0, 0.22], tap: [-0.35, -0.12] };
 function poseOf(p) {
   p = p || {};
-  const arm = (n, s) => { const a = DANCE_ARMS[String(n || "down").toLowerCase()] || DANCE_ARMS.down; return [a[0], a[1] * s]; };
+  const arm = (n, s) => { const k = String(n || "down").toLowerCase(), a = DANCE_ARMS[k] || DANCE_ARMS.down, b = DANCE_ARMS_BENT[k]; return [a[0], a[1] * s, 0, b ? b[0] : a[0], b ? b[1] * s : a[1] * s, b ? b[2] : 0]; };
   const leg = (n, s) => { const a = DANCE_LEGS[String(n || "stand").toLowerCase()] || DANCE_LEGS.stand; return [a[0], a[1] * s]; };
   const num = (v, lim = 1) => clampN(Number(v) || 0, -lim, lim);
   return { r: arm(p.r, 1), l: arm(p.l, -1), rl: leg(p.rl, 1), ll: leg(p.ll, -1),
@@ -931,8 +1109,10 @@ function customDance(c, R, Lf, d, tt) {
   const a = poses[((n - 1) % P + P) % P], b = poses[n % P];
   const k = d?.style === "smooth" ? ease(u) : ease(Math.min(1, u * 3.2));   // snap into each pose on the beat, then hold
   const L = (i, j) => lerp(i, j, k), beatPh = (tt / (60 / bpm)) % 1, bounce = d?.bounce === false ? 0 : Math.pow(Math.sin(beatPh * PI), 1.5);
-  R.rotation.x = L(a.r[0], b.r[0]); R.rotation.z = L(a.r[1], b.r[1]);
-  Lf.rotation.x = L(a.l[0], b.l[0]); Lf.rotation.z = L(a.l[1], b.l[1]);
+  const eR = c.arms[1].elbow, eL = c.arms[0].elbow, o = eR ? 3 : 0;
+  R.rotation.x = L(a.r[o], b.r[o]); R.rotation.z = L(a.r[o + 1], b.r[o + 1]);
+  Lf.rotation.x = L(a.l[o], b.l[o]); Lf.rotation.z = L(a.l[o + 1], b.l[o + 1]);
+  if (eR) { eR.rotation.x = L(a.r[5], b.r[5]); eL.rotation.x = L(a.l[5], b.l[5]); R.rotation.y = L(a.r[5], b.r[5]) < -1 ? 0.45 : 0; Lf.rotation.y = L(a.l[5], b.l[5]) < -1 ? -0.45 : 0; }
   c.legs[1].rotation.x = L(a.rl[0], b.rl[0]); c.legs[1].rotation.z = L(a.rl[1], b.rl[1]);
   c.legs[0].rotation.x = L(a.ll[0], b.ll[0]); c.legs[0].rotation.z = L(a.ll[1], b.ll[1]);
   c.spine.rotation.z = L(a.lean, b.lean) * 0.32; c.neck.rotation.z = L(a.head, b.head) * 0.35; c.neck.rotation.x += L(a.nod, b.nod) * 0.35;
@@ -1074,11 +1254,18 @@ function animate(S, t, dur) {
         const sOf = (k) => (k % 2 === 0 ? 1 : -1), sg = lerp(sOf(n - 1), sOf(n), ease(Math.min(1, u * 4)));
         const pump = Math.pow(Math.abs(Math.sin((tt / beat) * PI)), 0.7);   // one pump + one bounce per beat
         const kR = (sg + 1) / 2, kL = 1 - kR;                                   // how much each side is "up"
-        const upX = -1.5 - 0.32 * pump, lowX = -0.85 - 0.08 * pump;
-        R.rotation.x = lerp(lowX, upX, kR); R.rotation.z = lerp(0.18, 0.3, kR);
-        Lf.rotation.x = lerp(lowX, upX, kL); Lf.rotation.z = lerp(-0.18, -0.3, kL);
-        c.body.position.x += -sg * 0.13; c.body.position.y -= 0.04 + pump * 0.07;
-        c.spine.rotation.z = sg * 0.13; c.body.rotation.y = -sg * 0.12; c.neck.rotation.z = sg * 0.16; c.neck.rotation.x += pump * 0.06;
+        const eR = c.arms[1].elbow, eL = c.arms[0].elbow;
+        if (eR && eL) {   // bent arms (meme rig): fists in front of the chest, the weight side pumps up to the chin
+          const upS = -0.62 - 0.3 * pump, lowS = -0.3 - 0.05 * pump, upE = -1.95 - 0.15 * pump, lowE = -1.45;
+          R.rotation.x = lerp(lowS, upS, kR); R.rotation.z = 0.1; R.rotation.y = 0.5; eR.rotation.x = lerp(lowE, upE, kR);
+          Lf.rotation.x = lerp(lowS, upS, kL); Lf.rotation.z = -0.1; Lf.rotation.y = -0.5; eL.rotation.x = lerp(lowE, upE, kL);
+        } else {
+          const upX = -1.78 - 0.28 * pump, lowX = -1.22 - 0.06 * pump;
+          R.rotation.x = lerp(lowX, upX, kR); R.rotation.z = lerp(0.42, 0.5, kR);
+          Lf.rotation.x = lerp(lowX, upX, kL); Lf.rotation.z = lerp(-0.42, -0.5, kL);
+        }
+        c.body.position.x += -sg * 0.06; c.body.position.y -= 0.03 + pump * 0.06;
+        c.spine.rotation.z = sg * 0.08; c.body.rotation.y = -sg * 0.07; c.neck.rotation.z = sg * 0.14; c.neck.rotation.x += pump * 0.06;
         const tap = Math.max(0, Math.sin((tt / beat) * PI)) * 0.25;            // the free leg taps out, the weight leg bends
         c.legs[1].rotation.z = lerp(0, 0.28 + tap, kL); c.legs[0].rotation.z = lerp(0, -0.28 - tap, kR);
         c.legs[1].rotation.x = -pump * 0.18 * kR; c.legs[0].rotation.x = -pump * 0.18 * kL;
@@ -1204,18 +1391,20 @@ function placeCamera(cam, S, t, dur) {
   pos.y = Math.max(0.15, pos.y);
   if (move === "tilt_up") look.y += -0.7 + 0.9 * e; if (move === "tilt_down") look.y += 0.7 - 0.9 * e;
   if (move === "handheld" || S.has("shake")) { const a = S.has("shake") ? 0.05 : 0.018; pos.x += noise(t * 1.3, 1) * a; pos.y += noise(t * 1.1, 4) * a; look.x += noise(t * 0.9, 7) * a; }
+  let memeFov = 0;
   if (camS.meme && target && kind !== "establishing") {
-    // meme framing: full figure from slightly below, head in the upper third so the caption sits over the body
-    const hgt = target.height, base = target.root.position;
-    const lk = new THREE.Vector3(base.x, base.y + hgt * (kind === "wide" ? 0.44 : 0.52), base.z);
-    const dd = (kind === "close" || kind === "extreme_close" ? 3.1 : kind === "wide" ? 3.7 : 4.3) * (hgt / 1.7) * (move === "push_in" ? 1.1 - 0.14 * e : move === "pull_out" ? 0.96 + 0.14 * e : 1);
-    const a2 = ang * 0.6;
-    pos.set(lk.x + Math.sin(a2) * dd, base.y + hgt * (kind === "wide" ? 0.26 : 0.4), lk.z + Math.cos(a2) * dd);
+    // meme framing, like a Roblox screen recording: telephoto, full body, figure in the lower two-thirds so the caption sits over the body
+    const hgt = target.height, base = target.root.position, wide = kind === "wide";
+    memeFov = wide ? 30 : 34;
+    const lk = new THREE.Vector3(base.x, base.y + hgt * (wide ? 0.64 : 0.56), base.z);
+    const dd = (kind === "close" || kind === "extreme_close" ? 3.2 : wide ? 5.6 : 4.6) * (hgt / 1.62) * (move === "push_in" ? 1.1 - 0.14 * e : move === "pull_out" ? 0.96 + 0.14 * e : 1);
+    const a2 = ang * 0.5;
+    pos.set(lk.x + Math.sin(a2) * dd, base.y + hgt * (wide ? 0.5 : 0.45), lk.z + Math.cos(a2) * dd);
     if (move === "handheld" || S.has("shake")) { pos.x += noise(t * 1.3, 1) * 0.02; pos.y += noise(t * 1.1, 4) * 0.02; }
     look.copy(lk);
     if (S.ctx.inside && S.ctx.roomBack != null) pos.z = Math.max(pos.z, S.ctx.roomBack + 0.8);
   }
-  cam.fov = cfg.fov; cam.updateProjectionMatrix();
+  cam.fov = memeFov || cfg.fov; cam.updateProjectionMatrix();
   cam.position.copy(pos); cam.up.set(0, 1, 0);
   if (move === "dutch") cam.up.set(Math.sin(0.15), Math.cos(0.15), 0);
   cam.lookAt(look);
@@ -1259,10 +1448,10 @@ export function createStage(W, H) {
       rp.scene = S.scene; bokeh.scene = S.scene;
       const kind = S.shot.camera?.shot || "medium";
       const dof = kind === "close" || kind === "extreme_close" || kind === "over_shoulder" || kind === "pov" || (kind === "medium" ? 0.5 : 0);
-      bokeh.enabled = !!dof;
+      bokeh.enabled = !!dof && !S.ctx.meme;
       bokeh.uniforms.focus.value = dist; bokeh.uniforms.aperture.value = (dof === 0.5 ? 0.0008 : 0.0022) * (W / 720); bokeh.uniforms.maxblur.value = 0.007;
-      bloom.strength = S.ctx.bright ? 0.05 : S.night ? 0.42 : 0.22;
-      renderer.toneMappingExposure = S.ctx.bright ? 0.78 : S.night ? 1.1 : 1.0;
+      bloom.strength = S.ctx.meme ? 0.03 : S.ctx.bright ? 0.05 : S.night ? 0.42 : 0.22;
+      renderer.toneMappingExposure = S.ctx.bright ? 0.78 : S.night ? 1.1 : S.ctx.meme ? 0.95 : 1.0;
       composer.render();
       return canvas;
     },

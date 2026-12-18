@@ -378,7 +378,8 @@ ${DANCE_FORMAT}
 - For dance_jig use set "street" (a suburb street), expression "smile" and camera shot "wide" (full body); for dance_stage use "stage".
 - "capStyle": "box" (white text on a black box, how the jig trend looks) or "outline" (white text, black outline). Mix both.
 - Sets: "stage" for the dance, or the place in the caption (classroom, bedroom, kitchen, white_room, street, park).
-- Camera "medium", move "static" or "push_in". 1-2 characters. Cast: teens with bright outfits, varied skin tones and hair.
+- Camera "medium", move "static" or "push_in". 1-2 characters. Cast: Roblox-style teen avatars, varied skin tones; hair "messy" or "short"
+  (black/brown), and usually "extra": "jacket" (an open jacket in the shirt color over a white tee, the classic meme-avatar look).
 
 THE POST (what goes under the video)
 - "description": 1-5 words, lowercase, like "guess ill play alone..", "aye hollon 👀", "fr tho", "every time 😭".

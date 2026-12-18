@@ -1,10 +1,10 @@
 // Story Agent: Video Studio. Turns a script into a vertical video right in the browser:
 // a plan for the pictures, a voiceover (free Gemini voice), pictures (AI, your own, or text cards),
 // timing, an animated preview, and an MP4 export. Every step shows live progress and logs what happened.
-import { VOICES, VOICE_STYLE, OLD_VOICE_STYLES, ART_STYLE, artPlanPrompt, clipPrompt, directorPrompt, shotPrompt, dancePrompt } from "./prompts.js?v=1.11";
-import { createStage, VOCAB, normalizeDirection, danceBpm, DANCE_PRESETS } from "./anim3d.js?v=1.11";
-import { alignVoice } from "./align.js?v=1.11";
-import { changeVoice } from "./voicefx.js?v=1.11";
+import { VOICES, VOICE_STYLE, OLD_VOICE_STYLES, ART_STYLE, artPlanPrompt, clipPrompt, directorPrompt, shotPrompt, dancePrompt } from "./prompts.js?v=1.12";
+import { createStage, VOCAB, normalizeDirection, danceBpm, DANCE_PRESETS } from "./anim3d.js?v=1.12";
+import { alignVoice } from "./align.js?v=1.12";
+import { changeVoice } from "./voicefx.js?v=1.12";
 
 export function setupVideo(ctx) {
   const { $, $$, LS, log, copy, toast, esc, ask, cfg, GBASE, report, sleep, fmt, Cancelled, openScript, saveScript } = ctx;
@@ -1008,12 +1008,13 @@ export function setupVideo(ctx) {
     g.font = `600 ${size}px Poppins, "Segoe UI", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
     g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
     const lines = wrap(text, W * 0.8), lh = size * 1.2, y0 = H * 0.6 - ((lines.length - 1) * lh) / 2;
-    if (cur.capStyle === "box") { // TikTok's "background" text: bold white on a snug black box per line
-      g.font = `700 ${size}px Poppins, "Segoe UI", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
-      const pad = size * 0.32, r = size * 0.22;
+    if (cur.capStyle === "box") { // TikTok's "background" text style: TikTok Sans on a snug black box per line
+      const fs = Math.round(W * 0.062), lh2 = fs * 1.36;
+      g.font = `500 ${fs}px "TikTok Sans", Poppins, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+      const L2 = wrap(text, W * 0.82), yb = H * 0.62 - ((L2.length - 1) * lh2) / 2, pad = fs * 0.36, r = fs * 0.2;
       g.fillStyle = "#000";
-      lines.forEach((l, k) => { const w = g.measureText(l).width + pad * 2, y = y0 + k * lh; g.beginPath(); g.roundRect(W / 2 - w / 2, y - lh / 2 - 1, w, lh + 2, r); g.fill(); });
-      g.fillStyle = "#fff"; lines.forEach((l, k) => g.fillText(l, W / 2, y0 + k * lh + size * 0.03));
+      L2.forEach((l, k) => { const w = g.measureText(l).width + pad * 2, y = yb + k * lh2; g.beginPath(); g.roundRect(W / 2 - w / 2, y - lh2 / 2 - 0.5, w, lh2 + 1, r); g.fill(); });
+      g.fillStyle = "#fff"; L2.forEach((l, k) => g.fillText(l, W / 2, yb + k * lh2 + fs * 0.04));
       g.restore(); return;
     }
     g.shadowColor = "rgba(0,0,0,0.35)"; g.shadowBlur = size * 0.25; g.shadowOffsetY = size * 0.06;
@@ -1040,10 +1041,10 @@ export function setupVideo(ctx) {
     const sc = tm.scenes[i], local = ending ? sc.dur : Math.max(0, t - sc.start), p = local / sc.dur, s = cur.scenes[i];
     drawBg(i, p, local, t);
     if (!ending && i > 0 && local < 0.22 && media[i]?.kind !== "3d" && media[i - 1]?.kind !== "3d") { g.globalAlpha = 1 - local / 0.22; drawBg(i - 1, 1, 9, t); g.globalAlpha = 1; }
-    // vignette + grain
+    // vignette + grain (stories only: memes stay clean and bright like a game screenshot)
     const vg = g.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.75);
-    vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,0.55)"); g.fillStyle = vg; g.fillRect(0, 0, W, H);
-    if (grain) { g.globalAlpha = 0.05; g.drawImage(grain, -R() * 128, -R() * 128, W + 256, H + 256); g.globalAlpha = 1; }
+    vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,0.55)"); g.fillStyle = vg; if (!isMeme()) g.fillRect(0, 0, W, H);
+    if (grain && !isMeme()) { g.globalAlpha = 0.05; g.drawImage(grain, -R() * 128, -R() * 128, W + 256, H + 256); g.globalAlpha = 1; }
     if (isMeme()) {
       const last = i === tm.scenes.length - 1;
       let wf = 0;
@@ -1237,7 +1238,7 @@ export function setupVideo(ctx) {
     const q = vs.quality === 1080 ? [1080, 1920] : [720, 1280];
     if (cv.width !== q[0]) { cv.width = q[0]; cv.height = q[1]; }
     if (!grain) makeGrain();
-    try { await document.fonts.load("900 40px Poppins"); await document.fonts.load("800 40px Poppins"); await document.fonts.load("600 40px Poppins"); } catch {}
+    try { await document.fonts.load('500 40px "TikTok Sans"'); await document.fonts.load("900 40px Poppins"); await document.fonts.load("800 40px Poppins"); await document.fonts.load("600 40px Poppins"); } catch {}
     const ok = !!(vs.timing && (voiceBuf || isMeme()));
     $("#vPlay").disabled = !ok; $("#vSeek").disabled = !ok; $("#vExport").disabled = !ok;
     seekT = 0; draw(0); clock(0);
