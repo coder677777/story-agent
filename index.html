@@ -92,6 +92,8 @@ input.text:focus, textarea:focus { border-color: #4A4F5E; outline: none; }
 .shotlist { margin: 0 0 12px; padding-left: 18px; color: var(--muted); font-size: 14px; }
 .shotlist li { margin: 3px 0; }
 .memedesc { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 14px; color: #C9CDD6; }
+.dancerow { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.dancerow select { width: 100%; margin-top: 4px; }
 .ideas { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; margin-top: 14px; }
 .idea { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
 .idea h3 { font-family: var(--display); font-weight: 800; font-size: 19px; margin: 0; }
@@ -231,6 +233,7 @@ select.text option { background: var(--panel); color: var(--text); }
 @media (max-width: 860px) {
   .vgrid { grid-template-columns: 1fr; }
   .vprev { position: static; max-width: 360px; margin: 0 auto; width: 100%; }
+  .vgrid.meme > :last-child { order: -1; }   /* memes: the player comes first on phones */
 }
 @media (max-width: 720px) {
   .vtiles { grid-template-columns: repeat(2, 1fr); }
@@ -284,6 +287,10 @@ select.text option { background: var(--panel); color: var(--text); }
         <div class="field">
           <p class="label">Topic <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">(optional)</span></p>
           <input class="text" id="memeTopic" placeholder="e.g. parents, school, siblings, gaming, chores, Indian moms, practice…" maxlength="200">
+        </div>
+        <div class="field">
+          <p class="label">Dance <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">(optional: any dance, or leave empty for the catchiest fit)</span></p>
+          <input class="text" id="memeDance" placeholder="e.g. the griddy, lil jig, dab, macarena, the worm, hit the quan…" maxlength="120">
         </div>
       </div>
 
@@ -452,6 +459,6 @@ select.text option { background: var(--panel); color: var(--text); }
 </div>
 
 <script type="importmap">{ "imports": { "three": "./lib/three/three.module.js", "three/addons/": "./lib/three/addons/" } }</script>
-<script type="module" src="app.js?v=1.10"></script>
+<script type="module" src="app.js?v=1.11"></script>
 </body>
 </html>

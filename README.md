@@ -42,13 +42,18 @@ the answer back. You can also pick **Paste from Claude** in Settings to always w
 
 ## Memes (option 3 on the home page)
 
-Quick relatable "When you…" meme videos, 6–9 seconds, like the Roblox-animation meme accounts: one caption on screen the
-whole time, a reaction shot, a white flash, then a dance-emote punchline on a stage. Pick a topic (or leave it blank), get
-meme ideas, press **🎬 Make this meme**. The AI plans the shots and caption; the 3D animation is free and builds in seconds.
-Edit the caption right on the video page, press **🧊 Redo shot** to change a shot, and copy the TikTok description.
-Music: **Beat** (built in) to preview with sound; for the most reach, export with **None** and add a trending sound in TikTok.
-Dance emotes: hype, robot, shuffle, floss, wave, groove, spin, pop, plus laugh, point & laugh, facepalm, shrug, salute,
-flex, panic and sneak. Sets: white room and the red/yellow stage, plus all the story sets.
+Short Gen Z "when you…" meme videos, like the Roblox-animation meme accounts: one short caption on screen the whole time,
+a 3D character hitting a dance emote, and a beat made at the dance's exact tempo. Pick a topic and (optionally) a dance,
+get meme ideas, press **🎬 Make this meme**. The 3D animation is free and builds in seconds.
+
+- **Any dance:** type it on the home page (e.g. "the griddy") and every meme uses it, or change it per shot on the video
+  page: pick from the list, or type any dance and press **🪄 Make it**. The AI writes it as poses the character snaps into on the beat.
+- **Built in:** stage emote (hands up → rolling fists), lil jig, arm swipe, hype, groove, shuffle, floss, robot, wave, spin, pop,
+  plus ready-made griddy, dab, take the L, macarena, the woah, arm pump, side-step clap and arm wave.
+- **Beat:** Auto, phonk (cowbell + 808), jersey club or bouncy pop. It plays at the dance's tempo, every cut lands on a beat
+  and the video is a whole number of bars so it loops cleanly. Prefer a trending sound? Export with Music: None and add it in TikTok.
+- **Caption look:** white with a black outline, or white on a black box (TikTok style).
+- The browser and phone back button work everywhere; **← Back to memes** returns to your meme list.
 
 ## Make the video
 

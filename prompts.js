@@ -334,7 +334,7 @@ Return JSON only, one shot: ${SHOT_SHAPE.replace('"i": 0', `"i": ${i}`)}`;
 
 // ---------- memes: short relatable "when you..." videos (no voiceover, one caption, a dance-emote punchline)
 // Rules learned from the captions of viral Roblox-style meme posts (0.5M-1.5M views, Nov-Dec 2026).
-export function memeIdeasPrompt({ topic, count = 6, vocab, avoid = [], month }) {
+export function memeIdeasPrompt({ topic, count = 6, vocab, avoid = [], month, dance = "", presets = [] }) {
   const V = Object.entries(vocab).map(([k, v]) => `${k}: ${v.join(", ")}`).join("\n");
   const season = month ?? new Date().toLocaleString("en-US", { month: "long" });
   return `You write captions for viral Gen Z meme videos: a blocky 3D animated character hits a dance emote on loop while
@@ -368,6 +368,11 @@ ${V}
 - Most memes are ONE shot of 6-8 seconds: the character just dances on loop ("dance_stage" is the signature move:
   hands thrown up side to side, then rolling fists; "dance_jig" is the "lil jig": side-to-side fist pumps with a bounce,
   perfect for "so you gotta hit a lil jig" captions; also dance_swipe, dance_hype, dance_groove, dance_shuffle).
+- Ready-made dances (action "dance_custom" + "dance": {"preset": "<name>"}): ${presets.join(", ")}.
+${dance ? `- THE USER WANTS THIS DANCE IN EVERY MEME: "${dance}". If it matches a built-in action or a ready-made dance, use that.
+  Otherwise use action "dance_custom" with "dance": {poses...} written like this:
+${DANCE_FORMAT}
+  Write captions that set up this dance ("so I hit the ${dance}").` : "- Pick the dance that fits the joke; vary them across memes."}
 - Use TWO shots only when the joke needs the setup shown: shot 1 (2.5-3.5s) the reaction (dance_swipe, laugh, panic,
   facepalm, with a parent/sibling staring), shot 2 (3.5-4.5s) the dance on "stage".
 - For dance_jig use set "street" (a suburb street), expression "smile" and camera shot "wide" (full body); for dance_stage use "stage".
@@ -387,4 +392,23 @@ Return JSON only:
     "props": [], "camera": {"shot": "medium", "target": "...", "move": "static"}, "fx": []}],
   "description": "...", "hashtags": ["#fyp", "#relatable"]}]}
 Write exactly ${count} memes, all different situations, all under 15 words.`;
+}
+
+// ---------- dances the AI can write: a list of poses the 3D character snaps into on the beat
+export const DANCE_FORMAT = `A dance is JSON: {"name": "...", "bpm": 70-180 (the song's tempo), "beats_per_pose": 0.5 | 1 | 2, "style": "snap" (hit each pose on the beat) or "smooth",
+ "bounce": true, "face": "happy" | "smile" | "proud" | "smirk" | "eyes_closed" | "determined", "poses": [4 to 16 poses, looped]}
+Each pose: {"r": right arm, "l": left arm, "rl": right leg, "ll": left leg, "lean": -1..1 (- = lean to their left, + = to their right),
+ "twist": -1..1 (turn the upper body), "head": -1..1 (tilt), "nod": -1..1 (+ = head down), "shift": -1..1 (hips sideways), "drop": 0..1 (bend down low),
+ "jump": true/false, "turn": degrees the whole body faces away from the camera (90 = side on, 180 = back; use to spin)}
+Arm positions (arms are straight blocks, no elbows): down, forward, chest (fist in front of chest), chin (fist at chin), face (hand on face/forehead),
+ across (arm across the body), shoulder (hand on the other shoulder), up (straight up), head (open hand beside the head), side (straight out sideways),
+ side_up (diagonal up and out), side_down (diagonal down and out), hip, point (pointing up and forward), point_side, behind, wave.
+Leg positions: stand, out (stepped out to the side), tap (toe tap forward), kick (kick forward), kick_side, knee (knee up), back (leg back), cross (crossed in).
+Leave out anything that stays at rest. Mirror moves left/right to make them catchy, and make every pose clearly different from the one before it.`;
+export function dancePrompt({ request }) {
+  return `Turn this dance into poses for a blocky 3D game character (like a Roblox R6 avatar doing an emote): "${request}".
+If it is a known dance or emote (TikTok dance, Fortnite emote, sports celebration, meme dance), copy its real moves, in order, as closely as straight arms allow.
+If it is a description, invent a catchy loop that matches it.
+${DANCE_FORMAT}
+Return JSON only: {"dance": {...}}`;
 }

@@ -1,8 +1,8 @@
 import {
   STYLES, TWEAKS, ideasPrompt, ideasFromPromptPrompt, scriptPrompt, nextPartPrompt, tweakPrompt, memeIdeasPrompt,
-} from "./prompts.js?v=1.10";
-import { setupVideo } from "./video.js?v=1.10";
-import { VOCAB } from "./anim3d.js?v=1.10";
+} from "./prompts.js?v=1.11";
+import { setupVideo } from "./video.js?v=1.11";
+import { VOCAB, DANCE_PRESETS } from "./anim3d.js?v=1.11";
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -82,7 +82,7 @@ class KeyError extends Error { constructor() { super("Gemini rejected the API ke
 class QuotaError extends Error {}
 
 // ---------- activity log (saved in this browser so you can copy it for Claude)
-const VERSION = "1.10";
+const VERSION = "1.11";
 const LOG = LS.get("log", []);
 function log(msg, bad = false) {
   const line = `${new Date().toLocaleTimeString()}  ${bad ? "✗ " : ""}${msg}`;
@@ -402,12 +402,26 @@ function normScript(d, extra = {}) {
 }
 
 // ---------- views
+function setHash(h) {
+  const now = location.hash || "";
+  if (now === h) return;
+  history.pushState(null, "", h || location.pathname + location.search);
+}
+function route() {
+  const h = location.hash;
+  if (h.startsWith("#s=")) openScript(h.slice(3));
+  else if (h.startsWith("#v=")) openVideo(h.slice(3));
+  else if (h === "#library") go("library");
+  else go("home");
+}
+window.addEventListener("popstate", () => { if (!$("#settings").classList.contains("hidden")) hide("#settings"); route(); });
 function go(view) {
   for (const v of ["home", "script", "library", "video"]) $("#view-" + v).classList.toggle("hidden", v !== view);
   if (view !== "video") video?.stop();
   $$("header nav [data-go]").forEach((b) => b.classList.toggle("on", b.dataset.go === view));
   if (view === "library") renderLibrary();
-  if (view !== "script") { state.current = null; if (view !== "video" && location.hash) history.replaceState(null, "", location.pathname); }
+  if (view !== "script") state.current = null;
+  if (view === "home") setHash(""); else if (view === "library") setHash("#library");
   window.scrollTo(0, 0);
 }
 $$("[data-go]").forEach((b) => b.addEventListener("click", () => go(b.dataset.go)));
@@ -445,7 +459,8 @@ async function getMemes(more = false) {
   const topic = more && state.memeSource ? state.memeSource.topic : $("#memeTopic").value.trim();
   const avoid = (state.memeSeen || []).slice(-30);
   try {
-    const memes = await ask(memeIdeasPrompt({ topic, count: state.count, vocab: VOCAB, avoid: more ? avoid : [] }), { temperature: 1.0, title: "Coming up with memes…",
+    const dance = more && state.memeSource ? state.memeSource.dance || "" : $("#memeDance").value.trim();
+    const memes = await ask(memeIdeasPrompt({ topic, dance, presets: Object.keys(DANCE_PRESETS), count: state.count, vocab: VOCAB, avoid: more ? avoid : [] }), { temperature: 1.0, title: "Coming up with memes…",
       unit: { re: /"caption"\s*:/g, label: "memes" },
       norm: (d) => {
         let list = (Array.isArray(d.memes) ? d.memes : Array.isArray(d) ? d : []).filter((m) => m && m.caption && Array.isArray(m.shots) && m.shots.length)
@@ -459,7 +474,7 @@ async function getMemes(more = false) {
         return list;
       } });
     state.memes = more ? [...memes, ...(state.memes || [])].slice(0, 30) : memes;
-    state.memeSource = { topic };
+    state.memeSource = { topic, dance };
     state.memeSeen = [...new Set([...(state.memeSeen || []), ...memes.map((m) => m.caption)])].slice(-60);
     LS.set("memes", state.memes); LS.set("memeSource", state.memeSource); LS.set("memeSeen", state.memeSeen);
     renderIdeas();
@@ -575,7 +590,7 @@ function openScript(id) {
   if (s.kind === "meme") { openVideo(id); return; }
   go("script");
   state.current = s;
-  history.replaceState(null, "", "#s=" + s.id);
+  setHash("#s=" + s.id);
   renderScript();
 }
 function renderScript() {
@@ -634,7 +649,7 @@ function fullText(s) {
 function openVideo(id) {
   const s = state.scripts.find((x) => x.id === id);
   if (!s) { go("home"); return; }
-  go("video"); history.replaceState(null, "", "#v=" + s.id); video.open(s);
+  go("video"); setHash("#v=" + s.id); video.open(s);
 }
 $("#makeVideo").onclick = () => openVideo(state.current.id);
 $("#copyVO").onclick = () => copy(voText(state.current), "Voiceover copied");
@@ -752,14 +767,13 @@ document.addEventListener("keydown", (e) => {
 });
 
 // ---------- start
-video = setupVideo({ $, $$, LS, log, copy, toast, esc, ask, cfg, GBASE, report, sleep, fmt, Cancelled, openScript, saveScript });
+video = setupVideo({ $, $$, LS, log, copy, toast, esc, ask, cfg, GBASE, report, sleep, fmt, Cancelled, openScript, saveScript,
+  backToMemes: () => { setMode("meme"); go("home"); } });
 renderStyles();
 setMode(state.mode);
 seg("countSeg", "count");
 seg("lenSeg", "length");
 renderIdeas();
 $("#libCount").textContent = state.scripts.length;
-if (location.hash.startsWith("#s=")) openScript(location.hash.slice(3));
-else if (location.hash.startsWith("#v=")) openVideo(location.hash.slice(3));
-else go("home");
+route();
 if (!cfg.key && cfg.provider === "gemini") setTimeout(() => openSettings(), 400);

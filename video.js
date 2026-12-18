@@ -1,10 +1,10 @@
 // Story Agent: Video Studio. Turns a script into a vertical video right in the browser:
 // a plan for the pictures, a voiceover (free Gemini voice), pictures (AI, your own, or text cards),
 // timing, an animated preview, and an MP4 export. Every step shows live progress and logs what happened.
-import { VOICES, VOICE_STYLE, OLD_VOICE_STYLES, ART_STYLE, artPlanPrompt, clipPrompt, directorPrompt, shotPrompt } from "./prompts.js?v=1.10";
-import { createStage, VOCAB, normalizeDirection } from "./anim3d.js?v=1.10";
-import { alignVoice } from "./align.js?v=1.10";
-import { changeVoice } from "./voicefx.js?v=1.10";
+import { VOICES, VOICE_STYLE, OLD_VOICE_STYLES, ART_STYLE, artPlanPrompt, clipPrompt, directorPrompt, shotPrompt, dancePrompt } from "./prompts.js?v=1.11";
+import { createStage, VOCAB, normalizeDirection, danceBpm, DANCE_PRESETS } from "./anim3d.js?v=1.11";
+import { alignVoice } from "./align.js?v=1.11";
+import { changeVoice } from "./voicefx.js?v=1.11";
 
 export function setupVideo(ctx) {
   const { $, $$, LS, log, copy, toast, esc, ask, cfg, GBASE, report, sleep, fmt, Cancelled, openScript, saveScript } = ctx;
@@ -34,7 +34,7 @@ export function setupVideo(ctx) {
     <button class="btn small ghost back" id="vBack">← Back to script</button>
     <div class="vhead">
       <div><span class="pill red" id="vPart"></span><h1 id="vTitle"></h1>
-        <p class="muted" style="margin:0">Makes a ready-to-post vertical video: voice, pictures, motion, captions and music.</p></div>
+        <p class="muted" style="margin:0" id="vSub">Makes a ready-to-post vertical video: voice, pictures, motion, captions and music.</p></div>
     </div>
     <div class="vgrid">
       <div>
@@ -43,7 +43,12 @@ export function setupVideo(ctx) {
             <p class="label">Caption (stays on screen the whole video)</p>
             <textarea id="vMemeCap" style="min-height:76px" maxlength="300"></textarea>
             <div class="row" style="margin-top:8px;gap:8px;align-items:center"><span class="hint">Caption look</span>
-              <select id="vMemeStyle"><option value="outline">White with black outline</option><option value="box">White on black box (TikTok)</option></select></div>
+              <select class="text" id="vMemeStyle"><option value="outline">White with black outline</option><option value="box">White on black box (TikTok)</option></select></div>
+            <p class="label" style="margin-top:14px">Dance</p>
+            <div id="vMemeDances"></div>
+            <div class="row" style="margin-top:10px;gap:8px;align-items:center"><span class="hint">Beat</span>
+              <select class="text" id="vMemeBeat"><option value="auto">Auto (fits the dance)</option><option value="phonk">Phonk (cowbell + 808)</option><option value="jersey">Jersey club</option><option value="pop">Bouncy pop</option></select>
+              <span class="hint" id="vMemeBpm"></span></div>
             <p class="label" style="margin-top:14px">TikTok description</p>
             <div class="memedesc" id="vMemeDesc"></div>
             <div style="margin-top:8px"><button class="btn small" id="vMemeCopy">📋 Copy description + hashtags</button></div>
@@ -244,7 +249,7 @@ export function setupVideo(ctx) {
     if (script.kind === "meme") {
       vs.pics = "3d"; vs.stamp = script.updated;
       if (!vs.music || vs.music === "pad") vs.music = LS.get("memeMusic", "beat");
-      if (!vs.direction) vs.direction = normalizeDirection({ cast: script.cast, shots: script.shots });
+      if (!vs.direction || vs.memeStamp !== script.updated) { vs.direction = normalizeDirection({ cast: script.cast, shots: script.shots }); vs.memeStamp = script.updated; vs.timing = null; }
       vs.direction.shots.forEach((sh) => { sh.camera = { ...(sh.camera || {}), meme: true }; });
     } else if (vs.stamp !== script.updated) {
       vlog("The script changed since last time, so the voice and timing will be redone.");
@@ -252,13 +257,21 @@ export function setupVideo(ctx) {
     }
     $("#vPart").textContent = script.kind === "meme" ? "MEME" : "PART " + script.part;
     $("#vMemeBox").classList.toggle("hidden", script.kind !== "meme");
+    $("#vBack").textContent = script.kind === "meme" ? "← Back to memes" : "← Back to script";
+    $("#vSub").textContent = script.kind === "meme" ? "Ready-to-post meme: 3D dance, caption and a beat that matches the moves. Change the dance below, press Play, then Export."
+      : "Makes a ready-to-post vertical video: voice, pictures, motion, captions and music.";
+    $("#vMake").textContent = script.kind === "meme" ? "🔄 Rebuild the meme" : "🎬 Make the video";
+    document.querySelector(".vredo")?.classList.toggle("hidden", script.kind === "meme");
+    document.querySelector(".vgrid")?.classList.toggle("meme", script.kind === "meme");
     $("#vVoiceBox").classList.toggle("hidden", script.kind === "meme");
     $("#vPicsBox").classList.toggle("hidden", script.kind === "meme");
     if (script.kind === "meme") {
       $("#vMemeCap").value = script.caption || "";
       $("#vMemeStyle").value = script.capStyle === "box" ? "box" : "outline";
+      $("#vMemeBeat").value = script.beat || "auto";
+      renderDances();
       $("#vMemeDesc").textContent = [script.description, (script.hashtags || []).join(" ")].filter(Boolean).join("\n\n") || "(none)";
-      $("#vMemeMusic").textContent = `🎵 ${script.music ? `Fits: ${script.music}. ` : ""}For the most reach, export with Music: None and add a trending sound in TikTok. Use Beat to preview with sound.`;
+      $("#vMemeMusic").textContent = `🎵 Music: Beat makes a catchy song at the dance's exact tempo, so every move lands on a hit. Want a trending sound instead? Export with Music: None and add it in TikTok.`;
     }
     $("#vTitle").textContent = script.title;
     $("#vVoice").value = vs.voice;
@@ -293,11 +306,18 @@ export function setupVideo(ctx) {
   // memes: no voice; each shot has a fixed length from the plan, and the 3D shots come straight from it (free, no AI call)
   function memeTiming() {
     let t = 0;
-    const scenes = cur.shots.map((sh) => { const o = { start: t, dur: Number(sh.dur) || 3.5, a0: null, a1: null, caps: [] }; t += o.dur; return o; });
+    const bpm = memeBpm(), beat = 60 / bpm, bar = beat * 4;
+    vs.direction.shots.forEach((sh) => { sh.bpm = bpm; });
+    const durs = cur.shots.map((sh) => Math.max(4, Math.round((Number(sh.dur) || 3.5) / (beat * 2)) * 2) * beat);
+    const sum = durs.reduce((a, x) => a + x, 0), whole = Math.max(bar * 2, Math.round(sum / bar) * bar);
+    durs[durs.length - 1] = Math.max(beat * 4, durs[durs.length - 1] + whole - sum);
+    const scenes = cur.shots.map((sh, i) => { const o = { start: t, dur: durs[i], a0: null, a1: null, caps: [] }; t += o.dur; return o; });
     vs.timing = { scenes, endStart: t + 999, total: t, fx: "meme" }; save();
   }
   async function buildMeme() {
     vlog(`— Build the meme: "${cur.caption}"`);
+    if (!vs.direction?.shots?.length) { vs.direction = normalizeDirection({ cast: cur.cast, shots: cur.shots }); vs.memeStamp = cur.updated; }
+    vs.direction.shots.forEach((sh) => { sh.camera = { ...(sh.camera || {}), meme: true }; });
     memeTiming();
     vstep("pics", "on", "Building the 3D shots…");
     stage3d(true);
@@ -307,12 +327,77 @@ export function setupVideo(ctx) {
       await thumb3d(i); await sleep(10);
     }
     renderTiles(); refreshSteps(); await prepPlayer();
-    vlog(`Meme ready: ${cur.scenes.length} shots, ${vs.timing.total.toFixed(1)}s`);
+    vlog(`Meme ready: ${cur.scenes.length} shots, ${vs.timing.total.toFixed(1)}s, ${memeBpm()} bpm ${songStyle()} beat`);
+    $("#vMemeBpm").textContent = `${memeBpm()} bpm · ${songStyle()}`;
   }
   $("#vMemeCap").oninput = () => { if (!isMeme()) return; cur.caption = $("#vMemeCap").value; cur.hook = cur.caption; cur.cover_text = [cur.caption]; if (!playing) draw(seekT); };
   $("#vMemeCap").onchange = () => { if (isMeme()) saveScript(cur); };
   $("#vMemeStyle").onchange = () => { if (!isMeme()) return; cur.capStyle = $("#vMemeStyle").value; saveScript(cur); if (!playing) draw(seekT); };
   $("#vMemeCopy").onclick = () => copy($("#vMemeDesc").textContent, "Description copied.");
+  $("#vMemeBeat").onchange = () => { if (!isMeme()) return; cur.beat = $("#vMemeBeat").value; saveScript(cur); $("#vMemeBpm").textContent = `${memeBpm()} bpm · ${songStyle()}`; };
+  // ---- dances: pick one per shot, or type any dance and the AI writes it as poses
+  const BUILTIN_DANCES = [["dance_stage", "Stage emote (hands up → rolling fists)"], ["dance_jig", "Lil jig"], ["dance_swipe", "Arm swipe"], ["dance_hype", "Hype"],
+    ["dance_groove", "Groove"], ["dance_shuffle", "Shuffle"], ["dance_floss", "Floss"], ["dance_robot", "Robot"], ["dance_wave", "Wave"], ["dance_spin", "Spin"], ["dance_pop", "Pop"]];
+  function dancerOf(sh) {
+    const cs = sh.characters || [];
+    return cs.findIndex((c) => /^dance/.test(String(c.action || "")) || c.dance) >= 0 ? cs.findIndex((c) => /^dance/.test(String(c.action || "")) || c.dance)
+      : Math.max(0, cs.findIndex((c) => c.id === sh.camera?.target));
+  }
+  function danceValue(c) {
+    if (!c) return "";
+    if (c.dance?.poses) return "custom";
+    if (c.dance?.preset) return "p:" + c.dance.preset;
+    return "a:" + String(c.action || "idle").split(":")[0];
+  }
+  function renderDances() {
+    const box = $("#vMemeDances"); if (!box || !isMeme()) return;
+    box.innerHTML = cur.shots.map((sh, i) => {
+      const c = (sh.characters || [])[dancerOf(sh)], v = danceValue(c), isD = /^a:dance|^p:|^custom/.test(v);
+      const opts = [`<option value="">${isD ? "" : `(${esc(String(c?.action || "no one"))} — not dancing)`}</option>`]
+        .concat(c?.dance?.poses ? [`<option value="custom">✨ ${esc(c.dance.name || "Custom dance")}</option>`] : [])
+        .concat(BUILTIN_DANCES.map(([k, n]) => `<option value="a:${k}">${esc(n)}</option>`))
+        .concat(Object.entries(DANCE_PRESETS).map(([k, d]) => `<option value="p:${k}">${esc(d.name)}</option>`));
+      return `<div class="dancerow" data-i="${i}"><span class="hint">Shot ${i + 1}${c ? ` · ${esc(c.id)}` : ""}</span>
+        <select class="text dsel">${opts.join("")}</select>
+        <div class="row" style="gap:6px;margin-top:6px;flex-wrap:nowrap"><input class="text dreq" placeholder="or type any dance: the worm, hit the quan…" maxlength="120" style="flex:1;min-width:0">
+        <button class="btn small dmake">🪄 Make it</button></div></div>`;
+    }).join("");
+    $$("#vMemeDances .dancerow").forEach((row) => {
+      const i = Number(row.dataset.i), sh = cur.shots[i], k = dancerOf(sh), sel = row.querySelector(".dsel");
+      sel.value = danceValue((sh.characters || [])[k]);
+      if (sel.selectedIndex < 0) sel.value = "";
+      sel.onchange = () => { if (!sel.value || sel.value === "custom") return; setDance(i, sel.value); };
+      row.querySelector(".dmake").onclick = async () => {
+        const req = row.querySelector(".dreq").value.trim();
+        if (!req) { toast("Type the dance you want first."); return; }
+        const preset = Object.entries(DANCE_PRESETS).find(([key, d]) => norm(d.name) === norm(req) || norm(key) === norm(req));
+        const built = BUILTIN_DANCES.find(([key, n]) => norm(n).includes(norm(req)) || norm(key.replace("dance_", "")) === norm(req));
+        if (preset) { setDance(i, "p:" + preset[0]); return; }
+        if (built) { setDance(i, "a:" + built[0]); return; }
+        try {
+          const d = await ask(dancePrompt({ request: req }), { temperature: 0.6, title: `Writing the dance: ${req}…`,
+            norm: (j) => { const dd = j.dance || j; if (!Array.isArray(dd.poses) || dd.poses.length < 2) throw new Error("The dance came back with no moves. Press Try again."); dd.name = dd.name || req; return dd; } });
+          setDance(i, "custom", d);
+          toast(`Dance ready: ${d.name}`);
+        } catch (e) { if (!(e instanceof Cancelled)) toast(e.message || "Couldn't make that dance."); }
+      };
+    });
+    $("#vMemeBpm").textContent = vs.direction ? `${memeBpm()} bpm · ${songStyle()}` : "";
+  }
+  const norm = (s) => String(s || "").toLowerCase().replace(/^the\s+/, "").replace(/[^a-z0-9]/g, "");
+  function setDance(i, value, custom) {
+    const sh = cur.shots[i]; if (!sh.characters?.length) return;
+    const c = sh.characters[dancerOf(sh)];
+    if (value.startsWith("a:")) { c.action = value.slice(2); delete c.dance; }
+    else if (value.startsWith("p:")) { c.action = "dance_custom"; c.dance = { preset: value.slice(2) }; }
+    else if (value === "custom" && custom) { c.action = "dance_custom"; c.dance = custom; }
+    if (c.expression === "shocked" || c.expression === "scared") c.expression = "happy";
+    cur.updated = Date.now(); saveScript(cur);
+    vs.direction = normalizeDirection({ cast: cur.cast, shots: cur.shots }); vs.memeStamp = cur.updated;
+    vs.direction.shots.forEach((s2) => { s2.camera = { ...(s2.camera || {}), meme: true }; });
+    for (const k of Object.keys(media)) delete media[k];
+    renderDances(); runJob(buildMeme);
+  }
   function vlogReset() { $("#vLog").textContent = ""; }
   function refreshSteps() {
     if (isMeme()) {
@@ -351,7 +436,7 @@ export function setupVideo(ctx) {
         <p class="vvo">${esc(s.vo || (isMeme() ? s.visual : "") || "(no voiceover)")}</p>
         <div class="vbtns">
           <button class="btn small" data-up="${i}">⬆ ${m && m.kind !== "3d" ? "Replace" : "Upload"}</button>
-          ${vs.pics === "3d" && vs.direction ? `<button class="btn small" data-redo3d="${i}" title="Re-direct this shot">🧊 Redo shot</button>` : ""}
+          ${vs.pics === "3d" && vs.direction && !isMeme() ? `<button class="btn small" data-redo3d="${i}" title="Re-direct this shot">🧊 Redo shot</button>` : ""}
           ${vs.pics === "ai" || vs.pics === "clips" ? `<button class="btn small" data-ai="${i}" title="Make an AI picture for this scene">✨ Pic</button>` : ""}
           ${vs.pics === "clips" ? `<button class="btn small" data-clip="${i}" title="Animate this scene into a video clip">🎬 Clip</button>` : ""}
           ${m && m.kind !== "3d" ? `<button class="btn small ghost" data-rm="${i}" title="Remove">✕</button>` : ""}
@@ -431,7 +516,7 @@ export function setupVideo(ctx) {
   // ---------- the job runner
   async function runJob(fn) {
     if (run) return;
-    if (!cfg.key) { toast("Add your Gemini key in Settings first."); return; }
+    if (!cfg.key && !isMeme()) { toast("Add your Gemini key in Settings first."); return; }
     stopPlay();
     run = { t0: Date.now(), cancelled: false, abort: null };
     vErr(""); $("#vMake").disabled = true; $("#vExport").disabled = true; $("#vStop").classList.remove("hidden");
@@ -1037,7 +1122,7 @@ export function setupVideo(ctx) {
       }
       try { if (!m.src) { m.el.muted = false; m.src = ac.createMediaElementSource(m.el); } m.src.connect(cg); nodes.push(m.src); } catch {}
     }
-    if (vs.music === "beat") { envelope(isMeme() ? 0.9 : 0.35); beatInto(ac, mg, t0, from, tm.total, nodes); }
+    if (vs.music === "beat") { envelope(isMeme() ? 0.9 : 0.35); songInto(ac, mg, t0, from, tm.total, nodes, isMeme() ? memeBpm() : 120, isMeme() ? songStyle() : "pop"); }
     else if (vs.music === "mine" && musicBuf) {
       const src = ac.createBufferSource(); src.buffer = musicBuf; src.loop = true; src.connect(mg);
       envelope(0.16);
@@ -1068,6 +1153,67 @@ export function setupVideo(ctx) {
       }
     }
     return { t0, nodes, master };
+  }
+  // ---- a catchy, copyright-free song made on the spot, at the dance's tempo so every move lands on a beat.
+  // Three styles: phonk (cowbell melody + 808, the sound of most dance memes), jersey club (bouncy kick pattern + stabs), bouncy pop (four-on-the-floor + pluck chords).
+  const SONGS = {
+    phonk: { kick: [0, 10, 16, 22, 26], clap: [8, 24], hat: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 29, 30, 31], ohat: [],
+      lead: "bell", root: 61, notes: [[0, 0], [3, 0], [6, 3], [8, 0], [10, 7], [12, 5], [14, 3], [16, 0], [19, 0], [22, 3], [24, 10], [26, 7], [28, 5], [30, 3]],
+      bass: [[0, 0], [10, 0], [16, -2], [22, -2], [26, -5]] },
+    jersey: { kick: [0, 6, 12, 16, 22, 26, 28, 30], clap: [8, 24], hat: [2, 6, 10, 14, 18, 22, 26, 30], ohat: [4, 12, 20, 28],
+      lead: "stab", root: 60, notes: [[0, 0], [3, 0], [6, 0], [10, 3], [16, -2], [19, -2], [22, -2], [26, 5]],
+      bass: [[0, 0], [6, 0], [12, 0], [16, -2], [22, -2], [26, 3]] },
+    pop: { kick: [0, 4, 8, 12, 16, 20, 24, 28], clap: [4, 12, 20, 28], hat: [2, 6, 10, 14, 18, 22, 26, 30], ohat: [],
+      lead: "pluck", root: 60, chords: [[0, 4, 7], [7, 11, 14], [9, 12, 16], [5, 9, 12]],
+      bass: [[0, 0], [2, 0], [4, 0], [6, 0], [8, 7], [10, 7], [12, 7], [14, 7], [16, 9], [18, 9], [20, 9], [22, 9], [24, 5], [26, 5], [28, 5], [30, 5]] },
+  };
+  function songStyle() {
+    const pick = cur?.beat && cur.beat !== "auto" ? cur.beat : null;
+    if (pick && SONGS[pick]) return pick;
+    const m = String(cur?.music || "").toLowerCase();
+    if (/jersey|club/.test(m)) return "jersey";
+    if (/pop|happy|bounc|cute|upbeat/.test(m)) return "pop";
+    if (/phonk|drift|funk|bass/.test(m)) return "phonk";
+    return memeBpm() >= 125 ? "phonk" : "pop";
+  }
+  function songInto(ac, out, t0, from, total, nodes, bpm, style) {
+    const S = SONGS[style] || SONGS.phonk, step = 60 / bpm / 4, end = t0 + total - from;
+    const comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = 0.003; comp.release.value = 0.12;
+    const bus = ac.createGain(), lim = ac.createGain(); bus.gain.value = 0.62; lim.gain.value = 0.82; bus.connect(comp); comp.connect(lim); lim.connect(out); nodes.push(comp, bus, lim);
+    const noise = ac.createBuffer(1, Math.round(ac.sampleRate * 0.4), ac.sampleRate), nd = noise.getChannelData(0);
+    let sd = 12345; for (let i = 0; i < nd.length; i++) { sd = (sd * 16807) % 2147483647; nd[i] = (sd / 2147483647) * 2 - 1; }
+    const hz = (n) => 440 * Math.pow(2, (n - 69) / 12);
+    const at = (s) => t0 + s * step - from;
+    const play = (time, fn) => { if (time < t0 - 0.01 || time > end + 0.02) return; fn(Math.max(time, ac.currentTime)); };
+    const noiseHit = (t, type, f, q, g, d) => { const s = ac.createBufferSource(), fl = ac.createBiquadFilter(), e = ac.createGain(); s.buffer = noise; fl.type = type; fl.frequency.value = f; fl.Q.value = q; e.gain.setValueAtTime(g, t); e.gain.exponentialRampToValueAtTime(0.001, t + d); s.connect(fl); fl.connect(e); e.connect(bus); s.start(t); s.stop(t + d + 0.02); nodes.push(s, fl, e); };
+    const tone = (t, type, f, g, d, filt) => { const o = ac.createOscillator(), e = ac.createGain(); o.type = type; o.frequency.value = f; e.gain.setValueAtTime(0.0001, t); e.gain.linearRampToValueAtTime(g, t + 0.004); e.gain.exponentialRampToValueAtTime(0.001, t + d); o.connect(e); if (filt) { const fl = ac.createBiquadFilter(); fl.type = filt[0]; fl.frequency.value = filt[1]; fl.Q.value = filt[2] || 1; e.connect(fl); fl.connect(bus); nodes.push(fl); } else e.connect(bus); o.start(t); o.stop(t + d + 0.02); nodes.push(o, e); };
+    const steps = Math.ceil((total + 0.001) / step);
+    for (let s = Math.floor(from / step); s < steps; s++) {
+      const p = s % 32, bar2 = Math.floor(s / 32) % 2, t = at(s);
+      if (S.kick.includes(p)) play(t, (tt) => { const o = ac.createOscillator(), e = ac.createGain(); o.frequency.setValueAtTime(160, tt); o.frequency.exponentialRampToValueAtTime(48, tt + 0.07); e.gain.setValueAtTime(0.95, tt); e.gain.exponentialRampToValueAtTime(0.001, tt + 0.28); o.connect(e); e.connect(bus); o.start(tt); o.stop(tt + 0.3); nodes.push(o, e); });
+      if (S.clap.includes(p)) play(t, (tt) => { for (const k of [0, 0.011, 0.022]) noiseHit(tt + k, "bandpass", 1700, 0.9, 0.5, k === 0.022 ? 0.2 : 0.03); });
+      if (S.hat.includes(p)) play(t, (tt) => noiseHit(tt, "highpass", 8000, 0.7, p % 4 === 2 ? 0.2 : 0.12, 0.045));
+      if (S.ohat.includes(p)) play(t, (tt) => noiseHit(tt, "highpass", 7000, 0.7, 0.14, 0.16));
+      for (const [bs, bn] of S.bass) if (bs === p) play(t, (tt) => {   // 808 / bass that slides a little into each note
+        const o = ac.createOscillator(), e = ac.createGain(), sh = ac.createWaveShaper(), n = S.root - 24 + bn, len = style === "pop" ? step * 1.8 : step * 5.5;
+        const curve = new Float32Array(256); for (let i = 0; i < 256; i++) { const x = i / 128 - 1; curve[i] = Math.tanh(x * 2.2); } sh.curve = curve;
+        o.type = style === "pop" ? "triangle" : "sine"; o.frequency.setValueAtTime(hz(n + 2), tt); o.frequency.exponentialRampToValueAtTime(hz(n), tt + 0.05);
+        e.gain.setValueAtTime(0.0001, tt); e.gain.linearRampToValueAtTime(style === "pop" ? 0.32 : 0.5, tt + 0.01); e.gain.setValueAtTime(style === "pop" ? 0.32 : 0.5, tt + len * 0.6); e.gain.exponentialRampToValueAtTime(0.001, tt + len);
+        o.connect(sh); sh.connect(e); e.connect(bus); o.start(tt); o.stop(tt + len + 0.02); nodes.push(o, sh, e);
+      });
+      if (S.lead === "bell") for (const [ns, nn] of S.notes) if (ns === p) play(t, (tt) => {   // phonk cowbell: two square waves a fifth-ish apart, bandpassed
+        const f = hz(S.root + nn + (bar2 && ns >= 24 ? 2 : 0));
+        tone(tt, "square", f, 0.07, 0.32, ["bandpass", f * 2.2, 1.4]); tone(tt, "square", f * 1.48, 0.05, 0.22, ["bandpass", f * 2.2, 1.4]);
+      });
+      if (S.lead === "stab") for (const [ns, nn] of S.notes) if (ns === p) play(t, (tt) => { for (const iv of [0, 3, 7, 10]) tone(tt, "sawtooth", hz(S.root + nn + iv), 0.03, 0.16, ["lowpass", 2600, 0.8]); });
+      if (S.lead === "pluck" && p % 2 === 0) play(t, (tt) => { const ch = S.chords[Math.floor(p / 8)], n = ch[(p / 2) % 3] + (p % 8 === 6 ? 12 : 0); tone(tt, "triangle", hz(S.root + 12 + n), 0.09, 0.24); tone(tt, "square", hz(S.root + 12 + n), 0.025, 0.12, ["lowpass", 3000, 0.7]); });
+    }
+  }
+  // the meme's tempo: the dance in its longest dancing shot sets it; every other dance is played in time with it
+  function memeBpm() {
+    let best = 0, bpm = 0;
+    for (const sh of vs.direction?.shots || []) for (const c of sh.characters || []) { const b = danceBpm(c); if (b && (Number(sh.dur) || 3) > best) { best = Number(sh.dur) || 3; bpm = b; } }
+    return bpm || 128;
   }
   // a simple upbeat 120 bpm beat: kick, clap, hi-hats and a bass line (all synthesized, no copyright issues)
   function beatInto(ac, out, t0, from, total, nodes) {
@@ -1325,7 +1471,7 @@ export function setupVideo(ctx) {
   $("#vRedoVoice").onclick = async () => { if (run) return; await del(key("voice")); voiceBuf = null; rawVoice = null; vs.voiceSrc = null; vs.timing = null; save(); refreshSteps(); await prepPlayer(); runJob(async () => { await makeVoice(); await computeTiming(); await prepPlayer(); refreshSteps(); }); };
   $("#vRedoPlan").onclick = () => { if (run) return; vs.plan = null; vs.direction = null; save(); refreshSteps(); toast("The plan / 3D direction will be redone next time you press Make the video."); };
 
-  $("#vBack").onclick = () => { stop(); openScript(cur.id); };
+  $("#vBack").onclick = () => { stop(); if (isMeme()) ctx.backToMemes(); else openScript(cur.id); };
   function stop() { stopPlay(); if (run) { run.cancelled = true; run.abort?.(); } }
   return { open, stop };
 }

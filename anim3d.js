@@ -27,7 +27,7 @@ export const VOCAB = {
     "reach", "hold_object", "think", "hands_on_head", "shiver", "turn_around", "sit_down", "stand_up", "sleep", "dance",
     "stare", "push_door", "hide_face", "tap_shoulder:<id>",
     "dance_hype", "dance_robot", "dance_shuffle", "dance_floss", "dance_wave", "dance_groove", "dance_spin", "dance_pop",
-    "laugh", "point_laugh", "facepalm", "shrug", "salute", "flex", "panic", "sneak", "dance_swipe", "dance_stage", "dance_jig"],
+    "laugh", "point_laugh", "facepalm", "shrug", "salute", "flex", "panic", "sneak", "dance_swipe", "dance_stage", "dance_jig", "dance_custom"],
   expressions: ["neutral", "happy", "smile", "sad", "crying", "shocked", "scared", "angry", "worried", "determined",
     "eyes_closed", "smirk", "proud", "confused", "tired"],
   holding: ["none", "ball", "thermos", "phone", "note", "flower", "box", "lantern", "ice_cream", "book", "cup", "key", "umbrella", "gift"],
@@ -869,6 +869,79 @@ function facingYaw(c, shot, S) {
   if (c.anchor.rotY != null && f === "camera") return c.anchor.rotY;
   return { camera: 0, left: -PI / 2, right: PI / 2, away: PI, back: PI }[f] ?? 0;
 }
+// ----- dance tempo: each built-in dance was made at this many beats per minute; a meme plays them all at one tempo
+export const DANCE_BPM = { dance_jig: 138, dance_stage: 100, dance_swipe: 160, dance_floss: 150, dance_hype: 120, dance_robot: 120, dance_shuffle: 120,
+  dance_wave: 120, dance_groove: 120, dance_spin: 120, dance_pop: 120, dance: 120 };
+export function danceBpm(cs) {
+  if (!cs) return 0;
+  const a = String(cs.action || "").split(":")[0];
+  if (a === "dance_custom" || cs.dance?.poses || cs.dance?.preset) { const d = cs.dance?.poses ? cs.dance : DANCE_PRESETS[cs.dance?.preset] || cs.dance; return clampN(Number(d?.bpm) || 120, 70, 180); }
+  return DANCE_BPM[a] || 0;
+}
+function clampN(v, a, b) { return Math.min(b, Math.max(a, v)); }
+// play a dance made at `nat` bpm in time with a song at `bpm` (allowing half or double time so it never looks slow-mo)
+export function tempoWarp(bpm, nat) {
+  if (!bpm || !nat) return 1;
+  let r = bpm / nat; if (r < 0.72) r *= 2; else if (r > 1.4) r /= 2; return r;
+}
+// ----- AI-written dances: a list of poses, one per beat (or half/two beats). Arm names give [x, z] for the RIGHT arm; the left mirrors.
+export const DANCE_ARMS = { down: [0, -0.06], forward: [-1.5, 0], chest: [-1.3, 0.45], chin: [-1.85, 0.3], face: [-2.15, 0.8], across: [-1.35, 0.95],
+  up: [-2.95, -0.1], head: [-0.6, -2.75], side: [0, -1.55], side_up: [-0.25, -2.3], side_down: [0, -0.75], hip: [0.25, -0.55],
+  point: [-2.35, -0.15], point_side: [-0.2, -1.65], behind: [0.7, -0.1], wave: [-0.35, -2.55], shoulder: [-1.95, 0.55] };
+export const DANCE_LEGS = { stand: [0, 0], out: [0, -0.32], kick: [-0.95, 0], kick_side: [0, -0.75], knee: [-1.3, 0.05], back: [0.55, 0], cross: [0, 0.22], tap: [-0.35, -0.12] };
+function poseOf(p) {
+  p = p || {};
+  const arm = (n, s) => { const a = DANCE_ARMS[String(n || "down").toLowerCase()] || DANCE_ARMS.down; return [a[0], a[1] * s]; };
+  const leg = (n, s) => { const a = DANCE_LEGS[String(n || "stand").toLowerCase()] || DANCE_LEGS.stand; return [a[0], a[1] * s]; };
+  const num = (v, lim = 1) => clampN(Number(v) || 0, -lim, lim);
+  return { r: arm(p.r, 1), l: arm(p.l, -1), rl: leg(p.rl, 1), ll: leg(p.ll, -1),
+    lean: num(p.lean), twist: num(p.twist), head: num(p.head), nod: num(p.nod), drop: clampN(Number(p.drop) || 0, 0, 1),
+    shift: num(p.shift), turn: (Number(p.turn) || 0) * PI / 180, jump: !!p.jump };
+}
+// ready-made dances anyone can ask for by name (AI-written ones use the same pose format)
+export const DANCE_PRESETS = {
+  griddy: { name: "The Griddy", bpm: 140, beats_per_pose: 0.5, poses: [
+    { r: "behind", l: "forward", rl: "kick", drop: 0.4, lean: 0.25 }, { r: "forward", l: "behind", ll: "kick", drop: 0.4, lean: -0.25 },
+    { r: "behind", l: "forward", rl: "kick", drop: 0.4, lean: 0.25 }, { r: "forward", l: "behind", ll: "kick", drop: 0.4, lean: -0.25 },
+    { r: "behind", l: "forward", rl: "kick", drop: 0.4, lean: 0.25 }, { r: "forward", l: "behind", ll: "kick", drop: 0.4, lean: -0.25 },
+    { r: "face", l: "face", rl: "tap", drop: 0.3, nod: -0.4 }, { r: "face", l: "face", ll: "tap", drop: 0.3, nod: -0.4 }] },
+  dab: { name: "Dab", bpm: 100, beats_per_pose: 2, poses: [{ l: "face", r: "side_up", nod: 1, lean: -0.35, head: -0.6 }, { r: "face", l: "side_up", nod: 1, lean: 0.35, head: 0.6 }] },
+  take_the_l: { name: "Take the L", bpm: 120, beats_per_pose: 1, poses: [
+    { l: "face", r: "down", ll: "kick_side", lean: 0.2 }, { l: "face", r: "down", ll: "cross", lean: -0.1 },
+    { l: "face", r: "down", ll: "kick_side", lean: 0.2 }, { l: "face", r: "down", ll: "cross", lean: -0.1 }] },
+  macarena: { name: "Macarena", bpm: 103, beats_per_pose: 1, style: "smooth", poses: [
+    { r: "forward" }, { r: "forward", l: "forward" }, { r: "chest", l: "forward" }, { r: "chest", l: "chest" },
+    { r: "shoulder", l: "chest" }, { r: "shoulder", l: "shoulder" }, { r: "head", l: "shoulder" }, { r: "head", l: "head" },
+    { r: "across", l: "head" }, { r: "across", l: "across" }, { r: "hip", l: "across" }, { r: "hip", l: "hip" },
+    { r: "hip", l: "hip", shift: 1, lean: 0.3 }, { r: "hip", l: "hip", shift: -1, lean: -0.3 }, { r: "hip", l: "hip", shift: 1, lean: 0.3 }, { r: "up", l: "up", jump: true, turn: 90 }] },
+  woah: { name: "The Woah", bpm: 125, beats_per_pose: 1, poses: [
+    { r: "chest", l: "down", drop: 0.45, twist: 0.45, lean: 0.2 }, { r: "down", l: "down" }, { l: "chest", r: "down", drop: 0.45, twist: -0.45, lean: -0.2 }, { r: "down", l: "down" }] },
+  hype_arms: { name: "Arm pump", bpm: 130, beats_per_pose: 1, poses: [
+    { r: "up", l: "chest", lean: -0.2, head: 0.3 }, { r: "chest", l: "up", lean: 0.2, head: -0.3 }, { r: "up", l: "up", jump: true }, { r: "chest", l: "chest", drop: 0.4 }] },
+  side_step: { name: "Side step clap", bpm: 115, beats_per_pose: 1, poses: [
+    { r: "chest", l: "chest", rl: "out", shift: -1, lean: 0.15 }, { r: "forward", l: "forward", shift: -1 }, { r: "chest", l: "chest", ll: "out", shift: 1, lean: -0.15 }, { r: "forward", l: "forward", shift: 1 }] },
+  wave_arms: { name: "Arm wave", bpm: 110, beats_per_pose: 0.5, style: "smooth", poses: [
+    { r: "side_up", l: "side_down", lean: 0.2 }, { r: "side", l: "side", lean: 0 }, { r: "side_down", l: "side_up", lean: -0.2 }, { r: "side", l: "side", lean: 0 }] },
+};
+function customDance(c, R, Lf, d, tt) {
+  if (d?.preset && DANCE_PRESETS[d.preset] && !Array.isArray(d.poses)) d = DANCE_PRESETS[d.preset];
+  const poses = (Array.isArray(d?.poses) && d.poses.length ? d.poses : [{ r: "chin", l: "hip" }, { r: "hip", l: "chin" }]).map(poseOf);
+  const bpm = clampN(Number(d?.bpm) || 120, 70, 180), per = (60 / bpm) * clampN(Number(d?.beats_per_pose) || 1, 0.5, 4);
+  const n = Math.floor(tt / per), u = (tt % per) / per, P = poses.length;
+  const a = poses[((n - 1) % P + P) % P], b = poses[n % P];
+  const k = d?.style === "smooth" ? ease(u) : ease(Math.min(1, u * 3.2));   // snap into each pose on the beat, then hold
+  const L = (i, j) => lerp(i, j, k), beatPh = (tt / (60 / bpm)) % 1, bounce = d?.bounce === false ? 0 : Math.pow(Math.sin(beatPh * PI), 1.5);
+  R.rotation.x = L(a.r[0], b.r[0]); R.rotation.z = L(a.r[1], b.r[1]);
+  Lf.rotation.x = L(a.l[0], b.l[0]); Lf.rotation.z = L(a.l[1], b.l[1]);
+  c.legs[1].rotation.x = L(a.rl[0], b.rl[0]); c.legs[1].rotation.z = L(a.rl[1], b.rl[1]);
+  c.legs[0].rotation.x = L(a.ll[0], b.ll[0]); c.legs[0].rotation.z = L(a.ll[1], b.ll[1]);
+  c.spine.rotation.z = L(a.lean, b.lean) * 0.32; c.neck.rotation.z = L(a.head, b.head) * 0.35; c.neck.rotation.x += L(a.nod, b.nod) * 0.35;
+  c.body.rotation.y = L(a.twist, b.twist) * 0.55 + (b.turn && a.turn !== b.turn ? L(a.turn, b.turn) : b.turn);
+  c.body.position.x += L(a.shift, b.shift) * 0.18;
+  const drop = L(a.drop, b.drop); c.body.position.y -= drop * 0.1 + bounce * 0.05;
+  if (drop > 0.01) { c.spine.rotation.x += drop * 0.18; c.legs[0].rotation.z += drop * 0.22; c.legs[1].rotation.z -= drop * 0.22; }
+  if (b.jump) { const j = Math.sin(u * PI); c.body.position.y += j * 0.3; for (const l of c.legs) l.rotation.x -= j * 0.35; }
+}
 function animate(S, t, dur) {
   const slow = S.has("slowmo") ? 0.45 : 1, rew = S.has("rewind");
   const p0 = clamp(t / dur), p = rew ? 1 - p0 : p0, T = rew ? (dur - t) * slow : t * slow;
@@ -878,7 +951,7 @@ function animate(S, t, dur) {
   for (const c of S.actors) {
     const cs = c.cs, act = parseRef(cs.action || "idle"), D = c.D;
     let yaw = facingYaw(c, S.shot, S), expr = VOCAB.expressions.includes(cs.expression) ? cs.expression : "neutral";
-    const tt = freeze && act.name !== "stare" ? 0.0 : T;
+    const tt = (freeze && act.name !== "stare" ? 0.0 : T) * (S.shot.bpm ? tempoWarp(S.shot.bpm, danceBpm(cs)) : 1);
     const breathe = Math.sin(tt * 2.1 + c.seed % 7) * 0.012;
     c.spine.rotation.x += breathe; c.arms[0].g.rotation.z = 0.06 + breathe; c.arms[1].g.rotation.z = -0.06 - breathe;
     c.neck.rotation.y = noise(tt * 0.35, c.seed % 13) * 0.12;
@@ -1011,6 +1084,7 @@ function animate(S, t, dur) {
         c.legs[1].rotation.x = -pump * 0.18 * kR; c.legs[0].rotation.x = -pump * 0.18 * kL;
         if (expr === "neutral") expr = "smile"; break;
       }
+      case "dance_custom": { customDance(c, R, Lf, cs.dance, tt); if (expr === "neutral") expr = cs.dance?.face && VOCAB.expressions.includes(cs.dance.face) ? cs.dance.face : "happy"; break; }
       case "laugh": { const sh = Math.sin(tt * 22); R.rotation.x = -2.0; R.rotation.z = 0.6; c.spine.rotation.x += 0.2 + Math.abs(sh) * 0.06; c.body.position.y += Math.abs(sh) * 0.03; c.neck.rotation.x += 0.15; Lf.rotation.x = -0.5; Lf.rotation.z = -0.5; if (expr === "neutral") expr = "happy"; break; }
       case "point_laugh": { const sh = Math.sin(tt * 18); R.rotation.x = -1.5; Lf.rotation.x = -1.2; Lf.rotation.z = -0.9; c.spine.rotation.x += 0.12 + Math.abs(sh) * 0.06; c.body.position.y += Math.abs(sh) * 0.03; if (expr === "neutral") expr = "happy"; break; }
       case "facepalm": { const k = ease(seg(p, 0.1, 0.35)); R.rotation.x = -2.3 * k; R.rotation.z = 0.5 * k; c.neck.rotation.x += 0.35 * k; c.spine.rotation.x += 0.1 * k; if (expr === "neutral") expr = "tired"; break; }
@@ -1019,7 +1093,7 @@ function animate(S, t, dur) {
       case "flex": { const k = 0.85 + Math.abs(Math.sin(tt * 3)) * 0.15; R.rotation.z = -1.57; Lf.rotation.z = 1.57; R.rotation.x = -0.2; Lf.rotation.x = -0.2; R.rotation.y = 1.3 * k; Lf.rotation.y = -1.3 * k; c.spine.rotation.x -= 0.08; if (expr === "neutral") expr = "proud"; break; }
       case "panic": { const ph = tt * 16; c.legs[0].rotation.x = Math.sin(ph) * 0.9; c.legs[1].rotation.x = -Math.sin(ph) * 0.9; R.rotation.z = -2.2 + Math.sin(ph * 1.3) * 0.6; Lf.rotation.z = 2.2 + Math.sin(ph * 1.1) * 0.6; c.body.position.y += Math.abs(Math.sin(ph)) * 0.06; c.neck.rotation.y = Math.sin(tt * 9) * 0.5; if (expr === "neutral") expr = "scared"; break; }
       case "sneak": { const k = seg(p, 0, 1); c.root.position.x = c.base.x + lerp(-1.5, 1.5, k); walk(1, 4, 0.35); c.spine.rotation.x += 0.35; c.body.position.y -= 0.12; R.rotation.x = -0.6; Lf.rotation.x = -0.6; yaw = PI / 2; if (expr === "neutral") expr = "worried"; break; }
-      default: break;
+      default: if (cs.dance?.poses || cs.dance?.preset) { customDance(c, R, Lf, cs.dance, tt); if (expr === "neutral") expr = "happy"; } break;   // any unknown move that came with poses
     }
     c.root.rotation.y = yaw;
     // the button glows when pressed or asked
