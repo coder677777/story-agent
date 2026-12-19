@@ -1,8 +1,8 @@
 import {
   STYLES, TWEAKS, ideasPrompt, ideasFromPromptPrompt, scriptPrompt, nextPartPrompt, tweakPrompt, memeIdeasPrompt,
-} from "./prompts.js?v=1.13";
-import { setupVideo } from "./video.js?v=1.13";
-import { VOCAB, DANCE_PRESETS } from "./anim3d.js?v=1.13";
+} from "./prompts.js?v=1.14";
+import { setupVideo } from "./video.js?v=1.14";
+import { VOCAB, DANCE_PRESETS } from "./anim3d.js?v=1.14";
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -82,7 +82,7 @@ class KeyError extends Error { constructor() { super("Gemini rejected the API ke
 class QuotaError extends Error {}
 
 // ---------- activity log (saved in this browser so you can copy it for Claude)
-const VERSION = "1.13";
+const VERSION = "1.14";
 const LOG = LS.get("log", []);
 function log(msg, bad = false) {
   const line = `${new Date().toLocaleTimeString()}  ${bad ? "✗ " : ""}${msg}`;

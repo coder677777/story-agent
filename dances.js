@@ -143,7 +143,12 @@ export function solveArm(arm, side, u, f) {
   else { vU.add(vF).normalize(); vY.copy(vU).negate(); vX.crossVectors(vY, vP).normalize(); vP.crossVectors(vX, vY); M.makeBasis(vX, vY, vP); arm.g.quaternion.setFromRotationMatrix(M); }
 }
 
-const cr = (p0, p1, p2, p3, s) => { const s2 = s * s, s3 = s2 * s; return 0.5 * (2 * p1 + (-p0 + p2) * s + (2 * p0 - 5 * p1 + 4 * p2 - p3) * s2 + (-p0 + 3 * p1 - 3 * p2 + p3) * s3); };
+// cubic Hermite between p1 and p2 with tangents scaled to the real key spacing (no overshoot when keys are unevenly spaced)
+const cr = (p0, p1, p2, p3, s, d0 = 1, d1 = 1, d2 = 1) => {
+  const m1 = ((p2 - p0) / (d0 + d1)) * d1 * 0.85, m2 = ((p3 - p1) / (d1 + d2)) * d1 * 0.85;
+  const s2 = s * s, s3 = s2 * s;
+  return (2 * s3 - 3 * s2 + 1) * p1 + (s3 - 2 * s2 + s) * m1 + (-2 * s3 + 3 * s2) * p2 + (s3 - s2) * m2;
+};
 const num = (k, n) => (k[n] == null ? 0 : k[n]);
 // value of field `get` at time t along the looping key list (Catmull-Rom through neighbouring keys)
 function sample(keys, period, t, get) {
@@ -155,8 +160,10 @@ function sample(keys, period, t, get) {
   let tt = t < t1 ? t + period : t;
   const s = Math.max(0, Math.min(1, (tt - t1) / Math.max(1e-6, t2 - t1)));
   const a = get(k0), b = get(k1), c = get(k2), d = get(k3);
-  if (Array.isArray(b)) return b.map((_, j) => cr(a[j], b[j], c[j], d[j], s));
-  return cr(a, b, c, d, s);
+  const gap = (x, y) => { let g = y.t - x.t; if (g <= 0) g += period; return Math.max(0.01, g); };
+  const d0 = gap(k0, k1), d1 = gap(k1, k2), d2 = gap(k2, k3);
+  if (Array.isArray(b)) return b.map((_, j) => cr(a[j], b[j], c[j], d[j], s, d0, d1, d2));
+  return cr(a, b, c, d, s, d0, d1, d2);
 }
 // carry the last stated value forward (keys may leave fields out)
 function fill(keys) {
@@ -166,18 +173,30 @@ function fill(keys) {
   keys._filled = true; return keys;
 }
 // pose character `c` at time t (seconds) of dance `name`; returns the face to show
+// Smoothing: every channel is averaged over a short Gaussian window around t (like motion blur for poses),
+// which takes out the hitches between hand-placed keys and gives the soft, eased motion of a real Roblox emote.
+const TAPS = [-3, -2, -1, 0, 1, 2, 3], W = TAPS.map((k) => Math.exp(-(k * k) / (2 * 1.4 * 1.4))), WS = W.reduce((a, b) => a + b, 0);
+function smooth(keys, P, t, get, sig) {
+  if (!sig) return sample(keys, P, t, get);
+  let acc = null;
+  TAPS.forEach((k, i) => {
+    const v = sample(keys, P, ((t + (k * sig) / 1.4) % P + P) % P, get), w = W[i] / WS;
+    if (Array.isArray(v)) { acc = acc || v.map(() => 0); v.forEach((x, j) => (acc[j] += x * w)); } else acc = (acc || 0) + v * w;
+  });
+  return acc;
+}
 export function playMocap(c, name, t) {
   const D = MOCAP[name]; if (!D) return null;
-  const keys = fill(D.keys), P = D.period, tt = ((t % P) + P) % P;
+  const keys = fill(D.keys), P = D.period, tt = ((t % P) + P) % P, sig = D.smooth ?? 0.055;
   const g = (side, part) => (k) => k[side][part];
-  const Ru = sample(keys, P, tt, g("R", "u")), Rf = sample(keys, P, tt, g("R", "f")), Lu = sample(keys, P, tt, g("L", "u")), Lfv = sample(keys, P, tt, g("L", "f"));
+  const Ru = smooth(keys, P, tt, g("R", "u"), sig), Rf = smooth(keys, P, tt, g("R", "f"), sig), Lu = smooth(keys, P, tt, g("L", "u"), sig), Lfv = smooth(keys, P, tt, g("L", "f"), sig);
   solveArm(c.arms[1], -1, Ru, Rf); solveArm(c.arms[0], 1, Lu, Lfv);
-  const v = (n) => sample(keys, P, tt, (k) => num(k, n));
+  const v = (n) => smooth(keys, P, tt, (k) => num(k, n), sig);
   const S = (c.D?.torsoH || 0.62) / 0.62;
-  c.body.position.y += v("y") * 1.6 * S;
+  c.body.position.y += v("y") * 1.1 * S;
   c.spine.rotation.z = v("lean") * 1.0; c.body.rotation.y += v("twist");
   c.neck.rotation.z = v("tilt"); c.neck.rotation.x = v("nod"); c.neck.rotation.y = v("turn");
-  const rl = sample(keys, P, tt, (k) => [k.rl[0], k.rl[1], k.rl[2] || 0]), ll = sample(keys, P, tt, (k) => [k.ll[0], k.ll[1], k.ll[2] || 0]);
+  const rl = smooth(keys, P, tt, (k) => [k.rl[0], k.rl[1], k.rl[2] || 0], sig), ll = smooth(keys, P, tt, (k) => [k.ll[0], k.ll[1], k.ll[2] || 0], sig);
   c.legs[1].rotation.x = rl[0]; c.legs[1].rotation.z = -rl[1]; c.legs[0].rotation.x = ll[0]; c.legs[0].rotation.z = ll[1];
   if (c.legs[1].knee) { c.legs[1].knee.rotation.x = Math.max(0, rl[2]); c.legs[0].knee.rotation.x = Math.max(0, ll[2]); }
   // open hands vs fists: the hand state of the nearest key
