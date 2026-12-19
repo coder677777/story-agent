@@ -2,6 +2,7 @@
 // into animated blocky low-poly 3D shots: characters with expressive faces, sets, lighting, weather, camera moves
 // and effects. Everything is deterministic, so the preview and the exported video are identical frame for frame.
 import * as THREE from "three";
+import { playMocap, MOCAP } from "./dances.js?v=1.13";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
@@ -99,6 +100,9 @@ const EXPR = {
   neutral: { eye: "open", eh: 1, brow: 0, by: 0, mouth: "flat" },
   happy: { eye: "happy", brow: -0.1, by: -4, mouth: "smile", blush: 1 },
   smile: { eye: "open", eh: 0.95, brow: 0, by: -2, mouth: "smile", blush: 0.6 },
+  grin: { eye: "open", eh: 1, brow: -0.05, by: -3, mouth: "bigsmile", blush: 0.5 },
+  oh: { eye: "open", eh: 1.08, brow: -0.1, by: -5, mouth: "o" },
+  laugh: { eye: "squeeze", brow: -0.1, by: -4, mouth: "bigsmile", blush: 0.6 },
   proud: { eye: "happy", brow: -0.15, by: -6, mouth: "bigsmile", blush: 0.8 },
   sad: { eye: "open", eh: 0.8, brow: 0.38, by: -2, mouth: "frown", look: 6 },
   crying: { eye: "squeeze", brow: 0.55, by: -4, mouth: "wobble", tears: 1, blush: 0.7 },
@@ -222,7 +226,7 @@ function buildR6(spec, rand) {
   const skin = spec.skin || "#e0ac69", shirt = spec.shirt || "#2f7d86", pants = spec.pants || "#1f2433", shoes = spec.shoes || "#f2f2f2";
   const extras = (Array.isArray(spec.extra) ? spec.extra.join(" ") : String(spec.extra || "")).toLowerCase();
   const jacket = /jacket|hoodie/.test(extras);
-  const D = { legH: 2 * U, legW: U * 0.8, torsoH: 2 * U, torsoW: 1.76 * U, torsoD: 0.95 * U, armW: U * 0.66, armH: 2 * U, head: 1.22 * U };
+  const D = { legH: 2.25 * U, legW: U * 0.78, torsoH: 2 * U, torsoW: 1.62 * U, torsoD: 0.92 * U, armW: U * 0.66, armH: 2 * U, head: 1.22 * U };
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const hips = new THREE.Group(); hips.position.y = D.legH; body.add(hips);
   const spine = new THREE.Group(); hips.add(spine);
@@ -249,23 +253,27 @@ function buildR6(spec, rand) {
   if (/glasses/.test(extras)) { for (const sx of [-1, 1]) mesh(rbox(h * 0.3, h * 0.2, 0.01, 0.01), mat("#1b1b1f", { opacity: 0.85 }), sx * h * 0.2, h * 0.56, h / 2 + 0.006, head); }
   const arms = [];
   for (const sx of [1, -1]) {   // index 0 = left (+x), 1 = right (-x)
-    const AW = U * 0.66;   // slimmer limbs than classic R6, like today's meme avatars
+    const AW = U * 0.6;   // slimmer limbs than classic R6, like today's meme avatars
     const a = new THREE.Group(); a.position.set(sx * (D.torsoW / 2 + AW / 2 + 0.004), D.torsoH - AW / 2, 0); spine.add(a);
     const UP = U * 0.88;
     mesh(rbox(AW, UP + AW / 2, AW, 0.03 * U / 0.31), sm, 0, AW / 2 - (UP + AW / 2) / 2, 0, a);
     const elbow = new THREE.Group(); elbow.position.y = AW / 2 - UP; a.add(elbow);
     mesh(rbox(AW * 0.97, U * 0.86, AW * 0.97, 0.03 * U / 0.31), sm, 0, -U * 0.4, 0, elbow);
     const hand = new THREE.Group(); hand.position.y = -U * 0.82 - U * 0.17; elbow.add(hand);
-    mesh(rbox(AW * 0.94, U * 0.36, AW * 0.94, 0.05 * U), skinM, 0, 0, 0, hand);
-    arms.push({ g: a, hand, elbow });
+    const fist = mesh(rbox(AW * 0.94, U * 0.36, AW * 0.94, 0.05 * U), skinM, 0, 0, 0, hand);
+    const palm = mesh(rbox(AW * 1.0, U * 0.56, AW * 0.42, 0.04 * U), skinM, 0, -U * 0.08, 0, hand); palm.visible = false;
+    arms.push({ g: a, hand, elbow, fist, palm });
   }
   const legs = [], pm = mat(pants, { rough: 0.9 });
   for (const sx of [1, -1]) {
-    const LW = U * 0.8;
-    const l = new THREE.Group(); l.position.set(sx * U * 0.45, D.legH, 0); body.add(l);
-    mesh(rbox(LW, U * 1.64, LW, 0.02), pm, 0, -U * 0.82, 0, l);
-    mesh(rbox(LW * 1.03, U * 0.36, LW * 1.12, 0.04 * U), mat(shoes, { rough: 0.6 }), 0, -U * 1.82, 0.02, l);
-    mesh(rbox(LW * 1.05, U * 0.09, LW * 1.14, 0.01), mat(darker(shoes, 0.35)), 0, -U * 1.96, 0.02, l);
+    const LW = U * 0.78;
+    const l = new THREE.Group(); l.position.set(sx * U * 0.41, D.legH, 0); body.add(l);
+    mesh(rbox(LW, U * 1.02, LW, 0.02), pm, 0, -U * 0.51, 0, l);              // thigh
+    const knee = new THREE.Group(); knee.position.y = -U * 0.98; l.add(knee);      // knee joint, like R15 avatars
+    mesh(rbox(LW * 0.98, U * 0.94, LW * 0.98, 0.02), pm, 0, -U * 0.45, 0, knee);
+    mesh(rbox(LW * 1.03, U * 0.34, LW * 1.12, 0.04 * U), mat(shoes, { rough: 0.6 }), 0, -U * 1.1, 0.02, knee);
+    mesh(rbox(LW * 1.05, U * 0.09, LW * 1.14, 0.01), mat(darker(shoes, 0.35)), 0, -U * 1.23, 0.02, knee);
+    l.knee = knee;
     legs.push(l);
   }
   root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
@@ -276,7 +284,8 @@ function buildR6(spec, rand) {
     reset() {
       root.rotation.set(0, root.rotation.y, 0); body.position.set(0, 0, 0); body.rotation.set(0, 0, 0);
       spine.rotation.set(0, 0, 0); neck.rotation.set(0, 0, 0); head.rotation.set(0, 0, 0);
-      for (const a of arms) { a.g.rotation.set(0, 0, 0); a.elbow.rotation.set(0, 0, 0); } for (const l of legs) l.rotation.set(0, 0, 0);
+      for (const a of arms) { a.g.rotation.set(0, 0, 0); a.elbow.rotation.set(0, 0, 0); if (a.palm) { a.palm.visible = false; a.fist.visible = true; } }
+      for (const l of legs) { l.rotation.set(0, 0, 0); l.knee.rotation.set(0, 0, 0); }
     },
     headWorld(v = new THREE.Vector3()) { return head.getWorldPosition(v).add(new THREE.Vector3(0, h * 0.5, 0)); },
     chestWorld(v = new THREE.Vector3()) { return spine.getWorldPosition(v).add(new THREE.Vector3(0, D.torsoH * 0.5, 0)); },
@@ -1045,7 +1054,7 @@ function facingYaw(c, shot, S) {
   return { camera: 0, left: -PI / 2, right: PI / 2, away: PI, back: PI }[f] ?? 0;
 }
 // ----- dance tempo: each built-in dance was made at this many beats per minute; a meme plays them all at one tempo
-export const DANCE_BPM = { dance_jig: 138, dance_stage: 100, dance_swipe: 160, dance_floss: 150, dance_hype: 120, dance_robot: 120, dance_shuffle: 120,
+export const DANCE_BPM = { dance_jig: 103, dance_stage: 112, dance_swipe: 150, dance_floss: 150, dance_hype: 120, dance_robot: 120, dance_shuffle: 120,
   dance_wave: 120, dance_groove: 120, dance_spin: 120, dance_pop: 120, dance: 120 };
 export function danceBpm(cs) {
   if (!cs) return 0;
@@ -1057,7 +1066,8 @@ function clampN(v, a, b) { return Math.min(b, Math.max(a, v)); }
 // play a dance made at `nat` bpm in time with a song at `bpm` (allowing half or double time so it never looks slow-mo)
 export function tempoWarp(bpm, nat) {
   if (!bpm || !nat) return 1;
-  let r = bpm / nat; if (r < 0.72) r *= 2; else if (r > 1.4) r /= 2; return r;
+  let r = bpm / nat; if (r < 0.72) r *= 2; else if (r > 1.4) r /= 2;
+  return Math.abs(r - 1) > 0.16 ? 1 : r;   // never bend a dance more than ~15%: the moves stay as recorded
 }
 // ----- AI-written dances: a list of poses, one per beat (or half/two beats). Arm names give [x, z] for the RIGHT arm; the left mirrors.
 export const DANCE_ARMS = { down: [0, -0.06], forward: [-1.5, 0], chest: [-1.3, 0.45], chin: [-1.85, 0.3], face: [-2.15, 0.8], across: [-1.35, 0.95],
@@ -1222,7 +1232,9 @@ function animate(S, t, dur) {
       case "dance_spin": { const cyc = (tt % 2) / 2; c.body.rotation.y = cyc < 0.5 ? ease(cyc * 2) * PI * 2 : 0; R.rotation.z = -1.4; Lf.rotation.z = 1.4; c.body.position.y += cyc < 0.5 ? Math.sin(cyc * 2 * PI) * 0.15 : 0; if (expr === "neutral") expr = "happy"; break; }
       case "dance_pop": { const k = Math.pow(Math.abs(Math.sin(tt * 2 * PI)), 6); c.body.position.y += k * 0.08; R.rotation.x = -0.6 - k * 0.6; Lf.rotation.x = -0.6 - k * 0.6; c.spine.rotation.x -= k * 0.1; c.neck.rotation.y = Math.sin(tt * PI) * 0.4; if (expr === "neutral") expr = "smirk"; break; }
       // ----- the two moves from the reference meme, copied frame by frame
-      case "dance_swipe": { // arms take turns sweeping up across the face, about every 0.37 s, with a small twist and bounce
+      case "dance_swipe": if (c.arms[1].elbow) { const f = playMocap(c, "swipe", tt); if (["neutral", "smile", "happy"].includes(expr)) expr = f || "grin"; break; }
+      // falls through on rigs without elbows
+      case "dance_swipe_simple": { // arms take turns sweeping up across the face, about every 0.37 s, with a small twist and bounce
         const per = 0.75, ph = (tt % per) / per, right = ph < 0.5, k = Math.sin((((ph % 0.5) / 0.5)) * PI);
         const up = right ? R : Lf, low = right ? Lf : R, sgn = right ? 1 : -1;
         up.rotation.x = -0.3 - 2.15 * k; up.rotation.z = sgn * 0.85 * k;
@@ -1231,7 +1243,9 @@ function animate(S, t, dur) {
         for (const l of c.legs) l.rotation.x = -0.08 * k;
         if (expr === "neutral") expr = "happy"; break;
       }
-      case "dance_stage": { // open hands thrown up beside the head, side to side every 0.3 s, then rolling fists at the chest
+      case "dance_stage": if (c.arms[1].elbow) { const f = playMocap(c, "stage", tt); if (["neutral", "smile", "happy", "proud"].includes(expr)) expr = f || "laugh"; break; }
+      // falls through on rigs without elbows
+      case "dance_stage_simple": { // open hands thrown up beside the head, side to side every 0.3 s, then rolling fists at the chest
         const tB = Math.min(dur * slow * 0.6, 1.9), step = 0.3;
         const poseA = (n) => (n % 2 === 0 ? { lz: 2.75, lx: -0.55, rz: -0.55, rx: -0.65, lean: -0.15 } : { lz: 0.55, lx: -0.65, rz: -2.75, rx: -0.55, lean: 0.15 });
         const n = Math.floor(tt / step), u = (tt % step) / step, snap = ease(Math.min(1, u * 2.4));
@@ -1249,7 +1263,9 @@ function animate(S, t, dur) {
         c.body.position.y += bob; for (const l of c.legs) l.rotation.x = -bob * 1.4;
         if (expr === "neutral") expr = kb > 0.5 ? "eyes_closed" : "proud"; break;
       }
-      case "dance_jig": { // the "lil jig": side to side at ~138 bpm, 2 beats a side; fist pumped up to the chin on the weight side, other fist at the hip, double bounce, head tilts with it
+      case "dance_jig": if (c.arms[1].elbow) { const f = playMocap(c, "jig", tt); if (expr === "neutral" || expr === "smile" || expr === "happy") expr = f || "smile"; break; }
+      // falls through to the simple version on rigs without elbows
+      case "dance_jig_simple": { // the "lil jig": side to side at ~138 bpm, 2 beats a side; fist pumped up to the chin on the weight side, other fist at the hip, double bounce, head tilts with it
         const beat = 60 / 138, side = beat * 2, n = Math.floor(tt / side), u = (tt % side) / side;
         const sOf = (k) => (k % 2 === 0 ? 1 : -1), sg = lerp(sOf(n - 1), sOf(n), ease(Math.min(1, u * 4)));
         const pump = Math.pow(Math.abs(Math.sin((tt / beat) * PI)), 0.7);   // one pump + one bounce per beat
@@ -1396,8 +1412,8 @@ function placeCamera(cam, S, t, dur) {
     // meme framing, like a Roblox screen recording: telephoto, full body, figure in the lower two-thirds so the caption sits over the body
     const hgt = target.height, base = target.root.position, wide = kind === "wide";
     memeFov = wide ? 30 : 34;
-    const lk = new THREE.Vector3(base.x, base.y + hgt * (wide ? 0.64 : 0.56), base.z);
-    const dd = (kind === "close" || kind === "extreme_close" ? 3.2 : wide ? 5.6 : 4.6) * (hgt / 1.62) * (move === "push_in" ? 1.1 - 0.14 * e : move === "pull_out" ? 0.96 + 0.14 * e : 1);
+    const lk = new THREE.Vector3(base.x, base.y + hgt * (wide ? 0.58 : 0.56), base.z);
+    const dd = (kind === "close" || kind === "extreme_close" ? 3.2 : wide ? 4.8 : 4.6) * (hgt / 1.62) * (move === "push_in" ? 1.1 - 0.14 * e : move === "pull_out" ? 0.96 + 0.14 * e : 1);
     const a2 = ang * 0.5;
     pos.set(lk.x + Math.sin(a2) * dd, base.y + hgt * (wide ? 0.5 : 0.45), lk.z + Math.cos(a2) * dd);
     if (move === "handheld" || S.has("shake")) { pos.x += noise(t * 1.3, 1) * 0.02; pos.y += noise(t * 1.1, 4) * 0.02; }
