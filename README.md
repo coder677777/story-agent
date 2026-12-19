@@ -55,6 +55,18 @@ get meme ideas, press **🎬 Make this meme**. The 3D animation is free and buil
 - **Caption look:** white with a black outline, or white on a black box (TikTok style).
 - The browser and phone back button work everywhere; **← Back to memes** returns to your meme list.
 
+## 🕺 Lil Jig (option 4 on the home page)
+
+Just the three viral "so you hit a lil jig" dances, keyed frame by frame from the real TikToks, each with its own look:
+
+- **Lil jig**: suburb street, teal jacket, white-on-black-box caption.
+- **Sick lil jig**: red/yellow stage, flail + kicks, then rolling fists; plain TikTok text.
+- **Arm swipe**: white room, swipes across the face while the sister stares; plain TikTok text.
+
+Pick a dance, add a topic if you want, press **🕺 Give me lil jig memes**: captions come out in the exact voice of the
+viral ones ("When … so you hit a lil jig to let everyone know you good"). Swap any caption to another dance, or type your
+own caption and press **🎬 Make it**. The beat plays at the dance's tempo.
+
 ## Make the video
 
 On any script press **🎬 Make the video**. It records the voiceover, gets a picture for each scene, lines up the timing,

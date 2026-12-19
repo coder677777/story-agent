@@ -1,8 +1,8 @@
 import {
-  STYLES, TWEAKS, ideasPrompt, ideasFromPromptPrompt, scriptPrompt, nextPartPrompt, tweakPrompt, memeIdeasPrompt,
-} from "./prompts.js?v=1.14";
-import { setupVideo } from "./video.js?v=1.14";
-import { VOCAB, DANCE_PRESETS } from "./anim3d.js?v=1.14";
+  STYLES, TWEAKS, ideasPrompt, ideasFromPromptPrompt, scriptPrompt, nextPartPrompt, tweakPrompt, memeIdeasPrompt, jigMemesPrompt,
+} from "./prompts.js?v=1.15";
+import { setupVideo } from "./video.js?v=1.15";
+import { VOCAB, DANCE_PRESETS } from "./anim3d.js?v=1.15";
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -20,6 +20,7 @@ const state = {
   length: LS.get("length", 75),
   ideas: LS.get("ideas", []),
   memes: LS.get("memes", []), memeSource: LS.get("memeSource", null), memeSeen: LS.get("memeSeen", []),
+  jigs: LS.get("jigs", []), jigDance: LS.get("jigDance", "jig"), jigSeen: LS.get("jigSeen", []), jigSource: LS.get("jigSource", null),
   ideasSource: LS.get("ideasSource", null),
   seen: LS.get("seen", []),
   scripts: LS.get("scripts", []),
@@ -82,7 +83,7 @@ class KeyError extends Error { constructor() { super("Gemini rejected the API ke
 class QuotaError extends Error {}
 
 // ---------- activity log (saved in this browser so you can copy it for Claude)
-const VERSION = "1.14";
+const VERSION = "1.15";
 const LOG = LS.get("log", []);
 function log(msg, bad = false) {
   const line = `${new Date().toLocaleTimeString()}  ${bad ? "✗ " : ""}${msg}`;
@@ -438,10 +439,11 @@ function setMode(m) {
   $("#autoFields").classList.toggle("hidden", m !== "auto");
   $("#promptFields").classList.toggle("hidden", m !== "prompt");
   $("#memeFields").classList.toggle("hidden", m !== "meme");
-  $("#styleField").classList.toggle("hidden", m === "meme");
-  $("#lenWrap").classList.toggle("hidden", m === "meme");
+  $("#jigFields").classList.toggle("hidden", m !== "jig");
+  $("#styleField").classList.toggle("hidden", m === "meme" || m === "jig");
+  $("#lenWrap").classList.toggle("hidden", m === "meme" || m === "jig");
   $("#goScript").classList.toggle("hidden", m !== "prompt");
-  $("#goIdeas").textContent = m === "auto" ? "✨ Give me ideas" : m === "meme" ? "😂 Give me meme ideas" : "✨ Turn it into ideas";
+  $("#goIdeas").textContent = m === "auto" ? "✨ Give me ideas" : m === "meme" ? "😂 Give me meme ideas" : m === "jig" ? "🕺 Give me lil jig memes" : "✨ Turn it into ideas";
   renderIdeas();
 }
 $$(".mode").forEach((b) => b.onclick = () => setMode(b.dataset.mode));
@@ -502,17 +504,86 @@ function makeMeme(m) {
   const shots = m.shots.map((s, i) => ({ ...s, i, dur: Math.min(m.shots.length === 1 ? 9 : 6, Math.max(2, Number(s.dur) || 3.5)) }));
   const s = {
     id: "s" + now.toString(36) + Math.random().toString(36).slice(2, 6), kind: "meme", created: now, updated: now,
-    title: m.title || m.caption.split(/\s+/).slice(0, 5).join(" "), series: "😂 Memes", part: 1, style: "meme",
-    length: Math.round(shots.reduce((a, x) => a + x.dur, 0)), caption: m.caption, capStyle: m.capStyle === "box" ? "box" : "outline", hook: m.caption, cover_text: [m.caption],
+    title: m.title || m.caption.split(/\s+/).slice(0, 5).join(" "), series: m.jig ? "🕺 Lil Jig" : "😂 Memes", part: 1, style: "meme",
+    length: Math.round(shots.reduce((a, x) => a + x.dur, 0)), caption: m.caption, capStyle: ["box", "tiktok"].includes(m.capStyle) ? m.capStyle : "outline", hook: m.caption, cover_text: [m.caption],
     music: m.music || "", description: m.description || "", hashtags: Array.isArray(m.hashtags) ? m.hashtags : [],
     cast: m.cast || [], shots, scenes: shots.map((x) => ({ time: "", visual: x.what || "", camera: x.camera?.shot || "", vo: "", text: "", sound: "", clue: "" })),
-    twist: "", ending_text: "", next_part: "", caption_text: "", prev: [], source: { meme: true },
+    twist: "", ending_text: "", next_part: "", caption_text: "", prev: [], source: m.jig ? { meme: true, jig: m.jig } : { meme: true },
   };
   saveScript(s); openVideo(s.id);
 }
 
+// ---------- 🕺 Lil Jig: the three dances keyed from the viral videos, each with its own look, and captions written like the real ones
+const JIGS = {
+  jig: { name: "Lil jig", dur: 7, capStyle: "box", set: "suburb", action: "dance_jig", shot: "wide", tag: "#liljig",
+    cast: [{ id: "kid", name: "Kid", age: "teen", skin: "#b27b55", hair: { style: "messy", color: "#141012" }, shirt: "#1d5f73", pants: "#14161f", shoes: "#f2f2f2", extra: "jacket" }] },
+  stage: { name: "Sick lil jig", dur: 8.8, capStyle: "tiktok", set: "stage", action: "dance_stage", shot: "medium", tag: "#liljig",
+    cast: [{ id: "kid", name: "Kid", age: "teen", skin: "#a8714c", hair: { style: "messy", color: "#141012" }, shirt: "#1c7a72", pants: "#14161f", shoes: "#f2f2f2", extra: "jacket" }] },
+  swipe: { name: "Arm swipe", dur: 7.2, capStyle: "tiktok", set: "white_room", action: "dance_swipe", shot: "medium", tag: "#emotes",
+    cast: [{ id: "kid", name: "Kid", age: "teen", skin: "#5a3a26", hair: { style: "cap", color: "#43c5d6" }, shirt: "#f4f4f4", pants: "#e8edf5", shoes: "#16181d", extra: "none" },
+      { id: "sis", name: "Sis", age: "teen", skin: "#6b4630", hair: { style: "long", color: "#141012" }, shirt: "#3e5a2a", pants: "#2b2b2b", shoes: "#222", extra: "none" }] },
+};
+function pickJig(k) {
+  state.jigDance = JIGS[k] ? k : "jig"; LS.set("jigDance", state.jigDance);
+  $$("#jigPick button").forEach((b) => b.classList.toggle("on", b.dataset.jig === state.jigDance));
+}
+$$("#jigPick button").forEach((b) => (b.onclick = () => pickJig(b.dataset.jig)));
+pickJig(state.jigDance);
+async function getJigs(more = false) {
+  hide("#homeErr");
+  const src = more && state.jigSource ? state.jigSource : { dance: state.jigDance, topic: $("#jigTopic").value.trim() };
+  try {
+    const list = await ask(jigMemesPrompt({ dance: src.dance, topic: src.topic, count: state.count, avoid: more ? state.jigSeen.slice(-30) : [] }), { temperature: 1.0, title: "Writing lil jig memes…",
+      unit: { re: /"caption"\s*:/g, label: "memes" },
+      norm: (d) => {
+        const l = (Array.isArray(d.memes) ? d.memes : Array.isArray(d) ? d : []).filter((m) => m && m.caption)
+          .map((m) => ({ caption: String(m.caption).trim().replace(/\.$/, ""), description: m.description || "", hashtags: Array.isArray(m.hashtags) ? m.hashtags : [], dance: src.dance, id: "j" + Math.random().toString(36).slice(2, 9) }))
+          .filter((m) => m.caption.split(/\s+/).length <= 32);
+        if (!l.length) throw new Error("No memes came back. Press Try again.");
+        return l;
+      } });
+    state.jigs = more ? [...list, ...state.jigs].slice(0, 30) : list;
+    state.jigSource = src;
+    state.jigSeen = [...new Set([...state.jigSeen, ...list.map((m) => m.caption)])].slice(-60);
+    LS.set("jigs", state.jigs); LS.set("jigSource", src); LS.set("jigSeen", state.jigSeen);
+    renderIdeas();
+    $("#ideasWrap").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (e) { showError("#homeErr", e); }
+}
+function renderJigs() {
+  const wrap = $("#ideasWrap"), list = state.jigs || [];
+  if (!list.length) { wrap.classList.add("hidden"); return; }
+  wrap.classList.remove("hidden");
+  $("#ideasTitle").textContent = state.jigSource?.topic ? `Lil jig memes: ${state.jigSource.topic}` : "Pick a lil jig meme";
+  $("#ideas").innerHTML = list.map((m) => `
+    <article class="idea">
+      <div class="meta"><span class="pill yellow">🕺 ${esc(JIGS[m.dance]?.name || "Lil jig")}</span><span class="pill">${Math.round(JIGS[m.dance]?.dur || 7)}s</span></div>
+      <div class="meme-cap">${esc(m.caption)}</div>
+      ${m.description ? `<p class="muted">${esc(m.description)} ${esc((m.hashtags || []).join(" "))}</p>` : ""}
+      <div class="row" style="gap:8px"><button class="btn primary" data-jigmake="${m.id}">🎬 Make this →</button>
+      <select class="text" data-jigswap="${m.id}" style="width:auto">${Object.entries(JIGS).map(([k, j]) => `<option value="${k}"${k === m.dance ? " selected" : ""}>${esc(j.name)}</option>`).join("")}</select></div>
+    </article>`).join("");
+  $$("[data-jigmake]").forEach((b) => (b.onclick = () => makeJig(state.jigs.find((m) => m.id === b.dataset.jigmake))));
+  $$("[data-jigswap]").forEach((s) => (s.onchange = () => { const m = state.jigs.find((x) => x.id === s.dataset.jigswap); m.dance = s.value; LS.set("jigs", state.jigs); renderJigs(); }));
+}
+function makeJig(m) {
+  const J = JIGS[m.dance] || JIGS.jig, main = J.cast[0];
+  const chars = [{ id: main.id, pos: "center", pose: "stand", facing: "camera", action: J.action, expression: "smile", holding: "none" }];
+  if (J.cast[1]) chars.push({ id: J.cast[1].id, pos: "back_left", pose: "stand", facing: main.id, action: "stare", expression: "shocked", holding: "none" });
+  makeMeme({ jig: m.dance || "jig", caption: m.caption, capStyle: J.capStyle, title: m.caption.split(/\s+/).slice(0, 5).join(" "), music: "", cast: J.cast,
+    shots: [{ dur: J.dur, what: `${main.name} hits the ${J.name.toLowerCase()}`, set: J.set, time: "day", weather: "clear", mood_light: "normal", characters: chars, props: [],
+      camera: { shot: J.shot, target: main.id, move: "static" }, fx: [] }],
+    description: m.description || "fr 😭", hashtags: m.hashtags?.length ? m.hashtags : ["#fyp", "#roblox", J.tag, "#relatable"] });
+}
+$("#jigOwnGo").onclick = () => {
+  const c = $("#jigOwn").value.trim();
+  if (!c) { showError("#homeErr", new Error("Type your caption first.")); return; }
+  makeJig({ caption: c, dance: state.jigDance, description: "", hashtags: [] });
+};
+
 async function getIdeas(more = false) {
   if (state.mode === "meme") return getMemes(more);
+  if (state.mode === "jig") return getJigs(more);
   hide("#homeErr");
   const text = $("#promptText").value.trim();
   if (state.mode === "prompt" && !text) { showError("#homeErr", new Error("Paste a comment or idea first.")); return; }
@@ -536,6 +607,7 @@ async function getIdeas(more = false) {
 }
 function renderIdeas() {
   if (state.mode === "meme") return renderMemes();
+  if (state.mode === "jig") return renderJigs();
   const wrap = $("#ideasWrap");
   if (!state.ideas.length) { wrap.classList.add("hidden"); return; }
   wrap.classList.remove("hidden");
@@ -768,7 +840,7 @@ document.addEventListener("keydown", (e) => {
 
 // ---------- start
 video = setupVideo({ $, $$, LS, log, copy, toast, esc, ask, cfg, GBASE, report, sleep, fmt, Cancelled, openScript, saveScript,
-  backToMemes: () => { setMode("meme"); go("home"); } });
+  backToMemes: (s) => { setMode(s?.source?.jig ? "jig" : "meme"); go("home"); } });
 renderStyles();
 setMode(state.mode);
 seg("countSeg", "count");

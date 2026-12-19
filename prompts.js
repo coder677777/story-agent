@@ -413,3 +413,40 @@ If it is a description, invent a catchy loop that matches it.
 ${DANCE_FORMAT}
 Return JSON only: {"dance": {...}}`;
 }
+
+// ---------- 🕺 Lil Jig memes: captions written exactly like the viral "so you hit a lil jig" videos
+const JIG_REAL = [
+  "When my hg just beat me in 1v1 but I hit a lil jig to let everyone know I'm good",
+  "You failing all yo classes but Winter break 1 week away So you hit a lil jig",
+  "When teach says to take notes but he lowkey blocking the view so you hit a sick lil jig to see around him",
+  "When yo mom Is yelling at you but your on call so you hit a lil jig to let gang know your good",
+  "When you forgot to take the chicken out of the freezer and you hear the garage door opening, so you gotta hit some emotes before its over 😂",
+  "when you get hit in the face with a ball at 100mph so you gotta hit a lil jig to let everyone know u ight",
+];
+const JIG_DANCE_NOTE = {
+  jig: 'the "lil jig": a happy little street jig (fists up, hand to chin, wave, salute). Captions usually end with "so you hit a lil jig to let everyone know you\'re good" or a reason.',
+  stage: 'the "sick lil jig": a wild flailing jig with kicks, then rolling fists. Captions often say "so you hit a sick lil jig to …" with a funny practical reason (to see around him, to warm up, to dodge it).',
+  swipe: 'an arm-swipe emote while a sister/sibling stares in shock. Captions often say "so you gotta hit some emotes before …" or "so you hit a lil jig to let gang know you\'re good".',
+};
+export function jigMemesPrompt({ dance = "jig", topic = "", count = 6, avoid = [] }) {
+  return `You write captions for viral Roblox "lil jig" meme videos (TikTok). A blocky avatar does a jig emote on loop, the caption sits on screen, no voice.
+The dance in this video: ${JIG_DANCE_NOTE[dance] || JIG_DANCE_NOTE.jig}
+
+REAL CAPTIONS FROM VIRAL VIDEOS (copy this exact voice and shape, never these situations):
+${JIG_REAL.map((c) => "- " + c).join("\n")}
+
+THE SHAPE: "When [an awkward, bad or annoying everyday situation] but/so you hit a lil jig to [let everyone know you're good / a funny reason]".
+- 14-26 words. Starts with "When" (or "You …"). One sentence, no period at the end.
+- Write like a teen typing fast: casual spelling is part of the joke ("yo mom", "your on call", "lowkey", "gang", "u ight", "fr", "1v1", "hg").
+  Capitalize random words sometimes like the real ones do. No hashtags in the caption. Emoji: none, or one 😂 at the end.
+- The situation must be instantly relatable to 12-17 year olds: teachers, class, homework, grades, winter break, parents yelling, siblings, chores,
+  practice, losing a game, getting hit by a ball, phone dying, being on call, food, school bus, group projects, dentist, haircut.
+  ${topic ? `This batch is about: ${topic}.` : "Mix different situations."}
+- No swearing (not even censored), nothing mean about real people, nothing romantic.
+${avoid.length ? `- Do NOT reuse these: ${avoid.map((a) => `"${a}"`).join("; ")}.` : ""}
+- "description" (the TikTok post text): 1-4 words, lowercase, like "fr 😭", "every time", "gang knows", "u ight?".
+- "hashtags": 3-5, always "#fyp" and "#roblox", plus ones like "#liljig" "#relatable" "#school".
+
+Return JSON only: {"memes": [{"caption": "...", "description": "...", "hashtags": ["#fyp", "#roblox"]}]}
+Write exactly ${count} different memes.`;
+}

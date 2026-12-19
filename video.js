@@ -1,10 +1,10 @@
 // Story Agent: Video Studio. Turns a script into a vertical video right in the browser:
 // a plan for the pictures, a voiceover (free Gemini voice), pictures (AI, your own, or text cards),
 // timing, an animated preview, and an MP4 export. Every step shows live progress and logs what happened.
-import { VOICES, VOICE_STYLE, OLD_VOICE_STYLES, ART_STYLE, artPlanPrompt, clipPrompt, directorPrompt, shotPrompt, dancePrompt } from "./prompts.js?v=1.14";
-import { createStage, VOCAB, normalizeDirection, danceBpm, DANCE_PRESETS } from "./anim3d.js?v=1.14";
-import { alignVoice } from "./align.js?v=1.14";
-import { changeVoice } from "./voicefx.js?v=1.14";
+import { VOICES, VOICE_STYLE, OLD_VOICE_STYLES, ART_STYLE, artPlanPrompt, clipPrompt, directorPrompt, shotPrompt, dancePrompt } from "./prompts.js?v=1.15";
+import { createStage, VOCAB, normalizeDirection, danceBpm, DANCE_PRESETS } from "./anim3d.js?v=1.15";
+import { alignVoice } from "./align.js?v=1.15";
+import { changeVoice } from "./voicefx.js?v=1.15";
 
 export function setupVideo(ctx) {
   const { $, $$, LS, log, copy, toast, esc, ask, cfg, GBASE, report, sleep, fmt, Cancelled, openScript, saveScript } = ctx;
@@ -43,7 +43,7 @@ export function setupVideo(ctx) {
             <p class="label">Caption (stays on screen the whole video)</p>
             <textarea id="vMemeCap" style="min-height:76px" maxlength="300"></textarea>
             <div class="row" style="margin-top:8px;gap:8px;align-items:center"><span class="hint">Caption look</span>
-              <select class="text" id="vMemeStyle"><option value="outline">White with black outline</option><option value="box">White on black box (TikTok)</option></select></div>
+              <select class="text" id="vMemeStyle"><option value="outline">White with black outline</option><option value="box">White on black box (TikTok)</option><option value="tiktok">Plain TikTok text (top)</option></select></div>
             <p class="label" style="margin-top:14px">Dance</p>
             <div id="vMemeDances"></div>
             <div class="row" style="margin-top:10px;gap:8px;align-items:center"><span class="hint">Beat</span>
@@ -267,7 +267,7 @@ export function setupVideo(ctx) {
     $("#vPicsBox").classList.toggle("hidden", script.kind === "meme");
     if (script.kind === "meme") {
       $("#vMemeCap").value = script.caption || "";
-      $("#vMemeStyle").value = script.capStyle === "box" ? "box" : "outline";
+      $("#vMemeStyle").value = ["box", "tiktok"].includes(script.capStyle) ? script.capStyle : "outline";
       $("#vMemeBeat").value = script.beat || "auto";
       renderDances();
       $("#vMemeDesc").textContent = [script.description, (script.hashtags || []).join(" ")].filter(Boolean).join("\n\n") || "(none)";
@@ -1008,6 +1008,16 @@ export function setupVideo(ctx) {
     g.font = `600 ${size}px Poppins, "Segoe UI", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
     g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
     const lines = wrap(text, W * 0.8), lh = size * 1.2, y0 = H * 0.6 - ((lines.length - 1) * lh) / 2;
+    if (cur.capStyle === "tiktok") { // TikTok's plain text: white TikTok Sans with a soft dark shadow, in the upper part of the frame
+      const fs = Math.round(W * 0.06), lh3 = fs * 1.22;
+      g.font = `500 ${fs}px "TikTok Sans", Poppins, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+      const L3 = wrap(text, W * 0.84), yt = H * 0.41 - ((L3.length - 1) * lh3) / 2;
+      g.shadowColor = "rgba(0,0,0,0.75)"; g.shadowBlur = fs * 0.22; g.shadowOffsetY = fs * 0.04;
+      g.lineWidth = fs * 0.07; g.strokeStyle = "rgba(0,0,0,0.55)";
+      L3.forEach((l, k) => g.strokeText(l, W / 2, yt + k * lh3));
+      g.shadowBlur = 0; g.shadowOffsetY = 0; g.fillStyle = "#fff"; L3.forEach((l, k) => g.fillText(l, W / 2, yt + k * lh3));
+      g.restore(); return;
+    }
     if (cur.capStyle === "box") { // TikTok's "background" text style: TikTok Sans on a snug black box per line
       const fs = Math.round(W * 0.062), lh2 = fs * 1.36;
       g.font = `500 ${fs}px "TikTok Sans", Poppins, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
@@ -1472,7 +1482,7 @@ export function setupVideo(ctx) {
   $("#vRedoVoice").onclick = async () => { if (run) return; await del(key("voice")); voiceBuf = null; rawVoice = null; vs.voiceSrc = null; vs.timing = null; save(); refreshSteps(); await prepPlayer(); runJob(async () => { await makeVoice(); await computeTiming(); await prepPlayer(); refreshSteps(); }); };
   $("#vRedoPlan").onclick = () => { if (run) return; vs.plan = null; vs.direction = null; save(); refreshSteps(); toast("The plan / 3D direction will be redone next time you press Make the video."); };
 
-  $("#vBack").onclick = () => { stop(); if (isMeme()) ctx.backToMemes(); else openScript(cur.id); };
+  $("#vBack").onclick = () => { stop(); if (isMeme()) ctx.backToMemes(cur); else openScript(cur.id); };
   function stop() { stopPlay(); if (run) { run.cancelled = true; run.abort?.(); } }
   return { open, stop };
 }
