@@ -1,10 +1,10 @@
 // Story Agent: Video Studio. Turns a script into a vertical video right in the browser:
 // a plan for the pictures, a voiceover (free Gemini voice), pictures (AI, your own, or text cards),
 // timing, an animated preview, and an MP4 export. Every step shows live progress and logs what happened.
-import { VOICES, VOICE_STYLE, OLD_VOICE_STYLES, ART_STYLE, artPlanPrompt, clipPrompt, directorPrompt, shotPrompt, dancePrompt } from "./prompts.js?v=1.15";
-import { createStage, VOCAB, normalizeDirection, danceBpm, DANCE_PRESETS } from "./anim3d.js?v=1.15";
-import { alignVoice } from "./align.js?v=1.15";
-import { changeVoice } from "./voicefx.js?v=1.15";
+import { VOICES, VOICE_STYLE, OLD_VOICE_STYLES, ART_STYLE, artPlanPrompt, clipPrompt, directorPrompt, shotPrompt, dancePrompt } from "./prompts.js?v=1.16";
+import { createStage, VOCAB, normalizeDirection, danceBpm, DANCE_PRESETS } from "./anim3d.js?v=1.16";
+import { alignVoice } from "./align.js?v=1.16";
+import { changeVoice } from "./voicefx.js?v=1.16";
 
 export function setupVideo(ctx) {
   const { $, $$, LS, log, copy, toast, esc, ask, cfg, GBASE, report, sleep, fmt, Cancelled, openScript, saveScript } = ctx;
@@ -1011,9 +1011,9 @@ export function setupVideo(ctx) {
     if (cur.capStyle === "tiktok") { // TikTok's plain text: white TikTok Sans with a soft dark shadow, in the upper part of the frame
       const fs = Math.round(W * 0.06), lh3 = fs * 1.22;
       g.font = `500 ${fs}px "TikTok Sans", Poppins, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
-      const L3 = wrap(text, W * 0.84), yt = H * 0.41 - ((L3.length - 1) * lh3) / 2;
+      const L3 = wrap(text, W * 0.84), yt = H * 0.19 - ((L3.length - 1) * lh3) / 2;
       g.shadowColor = "rgba(0,0,0,0.75)"; g.shadowBlur = fs * 0.22; g.shadowOffsetY = fs * 0.04;
-      g.lineWidth = fs * 0.07; g.strokeStyle = "rgba(0,0,0,0.55)";
+      g.lineWidth = fs * 0.12; g.strokeStyle = "rgba(0,0,0,0.85)";
       L3.forEach((l, k) => g.strokeText(l, W / 2, yt + k * lh3));
       g.shadowBlur = 0; g.shadowOffsetY = 0; g.fillStyle = "#fff"; L3.forEach((l, k) => g.fillText(l, W / 2, yt + k * lh3));
       g.restore(); return;
