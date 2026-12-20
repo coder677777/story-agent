@@ -2,7 +2,7 @@
 // into animated blocky low-poly 3D shots: characters with expressive faces, sets, lighting, weather, camera moves
 // and effects. Everything is deterministic, so the preview and the exported video are identical frame for frame.
 import * as THREE from "three";
-import { playMocap, MOCAP } from "./dances.js?v=1.16";
+import { playMocap, MOCAP } from "./dances.js?v=1.17";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";

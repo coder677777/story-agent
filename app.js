@@ -1,8 +1,8 @@
 import {
   STYLES, TWEAKS, ideasPrompt, ideasFromPromptPrompt, scriptPrompt, nextPartPrompt, tweakPrompt, memeIdeasPrompt, jigMemesPrompt,
-} from "./prompts.js?v=1.16";
-import { setupVideo } from "./video.js?v=1.16";
-import { VOCAB, DANCE_PRESETS } from "./anim3d.js?v=1.16";
+} from "./prompts.js?v=1.17";
+import { setupVideo } from "./video.js?v=1.17";
+import { VOCAB, DANCE_PRESETS } from "./anim3d.js?v=1.17";
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -83,7 +83,7 @@ class KeyError extends Error { constructor() { super("Gemini rejected the API ke
 class QuotaError extends Error {}
 
 // ---------- activity log (saved in this browser so you can copy it for Claude)
-const VERSION = "1.16";
+const VERSION = "1.17";
 const LOG = LS.get("log", []);
 function log(msg, bad = false) {
   const line = `${new Date().toLocaleTimeString()}  ${bad ? "✗ " : ""}${msg}`;
@@ -505,7 +505,7 @@ function makeMeme(m) {
   const s = {
     id: "s" + now.toString(36) + Math.random().toString(36).slice(2, 6), kind: "meme", created: now, updated: now,
     title: m.title || m.caption.split(/\s+/).slice(0, 5).join(" "), series: m.jig ? "🕺 Lil Jig" : "😂 Memes", part: 1, style: "meme",
-    length: Math.round(shots.reduce((a, x) => a + x.dur, 0)), caption: m.caption, capStyle: ["box", "tiktok"].includes(m.capStyle) ? m.capStyle : "outline", hook: m.caption, cover_text: [m.caption],
+    length: Math.round(shots.reduce((a, x) => a + x.dur, 0)), caption: m.caption, capStyle: ["box", "tiktok"].includes(m.capStyle) ? m.capStyle : "outline", capY: m.capY || null, hook: m.caption, cover_text: [m.caption],
     music: m.music || "", description: m.description || "", hashtags: Array.isArray(m.hashtags) ? m.hashtags : [],
     cast: m.cast || [], shots, scenes: shots.map((x) => ({ time: "", visual: x.what || "", camera: x.camera?.shot || "", vo: "", text: "", sound: "", clue: "" })),
     twist: "", ending_text: "", next_part: "", caption_text: "", prev: [], source: m.jig ? { meme: true, jig: m.jig } : { meme: true },
@@ -519,7 +519,7 @@ const JIGS = {
     cast: [{ id: "kid", name: "Kid", age: "teen", skin: "#b27b55", hair: { style: "messy", color: "#141012" }, shirt: "#1d5f73", pants: "#14161f", shoes: "#f2f2f2", extra: "jacket" }] },
   stage: { name: "Sick lil jig", dur: 8.8, capStyle: "tiktok", set: "stage", action: "dance_stage", shot: "medium", tag: "#liljig",
     cast: [{ id: "kid", name: "Kid", age: "teen", skin: "#a8714c", hair: { style: "messy", color: "#141012" }, shirt: "#1c7a72", pants: "#14161f", shoes: "#f2f2f2", extra: "jacket" }] },
-  swipe: { name: "Arm swipe", dur: 7.2, capStyle: "tiktok", set: "white_room", action: "dance_swipe", shot: "medium", tag: "#emotes",
+  swipe: { name: "Arm swipe", dur: 7.2, capStyle: "tiktok", capY: 0.5, set: "white_room", action: "dance_swipe", shot: "medium", tag: "#emotes",
     cast: [{ id: "kid", name: "Kid", age: "teen", skin: "#5a3a26", hair: { style: "cap", color: "#43c5d6" }, shirt: "#f4f4f4", pants: "#e8edf5", shoes: "#16181d", extra: "none" },
       { id: "sis", name: "Sis", age: "teen", skin: "#6b4630", hair: { style: "long", color: "#141012" }, shirt: "#3e5a2a", pants: "#2b2b2b", shoes: "#222", extra: "none" }] },
 };
@@ -570,7 +570,7 @@ function makeJig(m) {
   const J = JIGS[m.dance] || JIGS.jig, main = J.cast[0];
   const chars = [{ id: main.id, pos: "center", pose: "stand", facing: "camera", action: J.action, expression: "smile", holding: "none" }];
   if (J.cast[1]) chars.push({ id: J.cast[1].id, pos: "back_left", pose: "stand", facing: main.id, action: "stare", expression: "shocked", holding: "none" });
-  makeMeme({ jig: m.dance || "jig", caption: m.caption, capStyle: J.capStyle, title: m.caption.split(/\s+/).slice(0, 5).join(" "), music: "", cast: J.cast,
+  makeMeme({ jig: m.dance || "jig", capY: J.capY, caption: m.caption, capStyle: J.capStyle, title: m.caption.split(/\s+/).slice(0, 5).join(" "), music: "", cast: J.cast,
     shots: [{ dur: J.dur, what: `${main.name} hits the ${J.name.toLowerCase()}`, set: J.set, time: "day", weather: "clear", mood_light: "normal", characters: chars, props: [],
       camera: { shot: J.shot, target: main.id, move: "static" }, fx: [] }],
     description: m.description || "fr 😭", hashtags: m.hashtags?.length ? m.hashtags : ["#fyp", "#roblox", J.tag, "#relatable"] });
