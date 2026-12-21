@@ -56,6 +56,12 @@ export function setupMyCaption(root, { getCaptions } = {}) {
   root.innerHTML = `
     <div class="field">
       <p class="label">1. Your video</p>
+      <div class="jigpick" id="capPresets">
+        <button data-v="neighborhood"><img src="vids/neighborhood.jpg" alt=""><b>Neighborhood</b><span>Street dance · 5.6s</span></button>
+        <button data-v="indoor"><img src="vids/indoor.jpg" alt=""><b>Indoor duo</b><span>Two dancers inside · 5.3s</span></button>
+        <button data-v="holiday"><img src="vids/holiday.jpg" alt=""><b>Holiday</b><span>Christmas scene · 6.6s</span></button>
+      </div>
+      <p class="hint" style="margin:10px 0">Pick one of your dances above, or upload a new one:</p>
       <label class="capdrop" id="capDrop"><input type="file" id="capFile" accept="video/*" hidden>
         <b>📁 Choose your dance video</b><span>or drop it here · MP4 or MOV · its music stays exactly as it is</span></label>
     </div>
@@ -125,14 +131,19 @@ export function setupMyCaption(root, { getCaptions } = {}) {
   function load(f) {
     if (!f || !/^video\//.test(f.type) && !/\.(mp4|mov|m4v|webm)$/i.test(f.name)) { err("That isn't a video file."); return; }
     err(""); file = f; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(f);
-    vid.src = url; $("#capWork", root).classList.remove("hidden"); $("#capDrop", root).classList.add("hidden"); $("#capOut", root).innerHTML = ""; $("#capHint", root).textContent = "";
+    vid.src = url; $("#capWork", root).classList.remove("hidden"); $("#capDrop", root).classList.add("hidden"); $("#capPresets", root).classList.add("hidden"); $("#capOut", root).innerHTML = ""; $("#capHint", root).textContent = "";
   }
+  root.querySelectorAll("#capPresets button").forEach((b) => (b.onclick = async () => {
+    b.disabled = true;
+    try { const r = await fetch(`vids/${b.dataset.v}.mp4`); const bl = await r.blob(); load(new File([bl], `${b.dataset.v}.mp4`, { type: "video/mp4" })); }
+    catch { err("Couldn't load that video. Check your connection."); } finally { b.disabled = false; }
+  }));
   $("#capFile", root).onchange = (e) => load(e.target.files[0]);
   const drop = $("#capDrop", root);
   drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("on"); });
   drop.addEventListener("dragleave", () => drop.classList.remove("on"));
   drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("on"); load(e.dataTransfer.files[0]); });
-  $("#capNew", root).onclick = () => { if (busy) return; vid.pause(); vid.removeAttribute("src"); vid.load(); file = null; $("#capFile", root).value = ""; $("#capWork", root).classList.add("hidden"); $("#capDrop", root).classList.remove("hidden"); };
+  $("#capNew", root).onclick = () => { if (busy) return; vid.pause(); vid.removeAttribute("src"); vid.load(); file = null; $("#capFile", root).value = ""; $("#capWork", root).classList.add("hidden"); $("#capDrop", root).classList.remove("hidden"); $("#capPresets", root).classList.remove("hidden"); };
   $("#capStop", root).onclick = () => { if (busy) busy.cancelled = true; };
 
   // ---------- export
