@@ -1,8 +1,9 @@
 import {
   STYLES, TWEAKS, ideasPrompt, ideasFromPromptPrompt, scriptPrompt, nextPartPrompt, tweakPrompt, memeIdeasPrompt, jigMemesPrompt,
-} from "./prompts.js?v=1.17";
-import { setupVideo } from "./video.js?v=1.17";
-import { VOCAB, DANCE_PRESETS } from "./anim3d.js?v=1.17";
+} from "./prompts.js?v=1.18";
+import { setupVideo } from "./video.js?v=1.18";
+import { setupMyCaption } from "./mycap.js?v=1.18";
+import { VOCAB, DANCE_PRESETS } from "./anim3d.js?v=1.18";
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -83,7 +84,7 @@ class KeyError extends Error { constructor() { super("Gemini rejected the API ke
 class QuotaError extends Error {}
 
 // ---------- activity log (saved in this browser so you can copy it for Claude)
-const VERSION = "1.17";
+const VERSION = "1.18";
 const LOG = LS.get("log", []);
 function log(msg, bad = false) {
   const line = `${new Date().toLocaleTimeString()}  ${bad ? "✗ " : ""}${msg}`;
@@ -440,6 +441,10 @@ function setMode(m) {
   $("#promptFields").classList.toggle("hidden", m !== "prompt");
   $("#memeFields").classList.toggle("hidden", m !== "meme");
   $("#jigFields").classList.toggle("hidden", m !== "jig");
+  $("#capFields").classList.toggle("hidden", m !== "mycap");
+  $("#countRow").classList.toggle("hidden", m === "mycap");
+  $("#goRow").classList.toggle("hidden", m === "mycap");
+  if (m === "mycap") { $("#ideasWrap").classList.add("hidden"); $("#styleField").classList.add("hidden"); return; }
   $("#styleField").classList.toggle("hidden", m === "meme" || m === "jig");
   $("#lenWrap").classList.toggle("hidden", m === "meme" || m === "jig");
   $("#goScript").classList.toggle("hidden", m !== "prompt");
@@ -447,6 +452,8 @@ function setMode(m) {
   renderIdeas();
 }
 $$(".mode").forEach((b) => b.onclick = () => setMode(b.dataset.mode));
+const STARTER_CAPS = ["When the teacher says pick a partner but your bestie absent so you hit a lil jig to let everyone know you good", "When yo mom says we got food at home but you smell pizza downstairs so you hit a lil jig", "You failing math but the sub just said free day so you hit a sick lil jig", "When you hear the garage door open and the dishes still not done so you gotta hit some emotes before its over 😂", "When the bus driver skip your stop but you live close anyway so you hit a lil jig to let everyone know u ight", "When yo little brother snitch on you but mom too tired to care so you hit a lil jig", "When you lose 3 games in a row but the 4th one finally hits so you hit a sick lil jig to celebrate", "When yo mom yelling your full name but your headphones still in so you gotta hit some emotes before she comes up 😂", "When your phone at 1% but you find a charger in the back of class so you hit a lil jig", "When you get picked last in PE but you still score so you hit a sick lil jig to let everyone know", "When you walk into class late but the teacher ain't even there yet so you hit a lil jig to let gang know you good", "When the group project due tomorrow and you the only one who did something so you hit a sick lil jig to cope", "When you hear yo mom on the phone saying I'm on my way so you gotta hit some emotes before she gets home 😂", "When it's Christmas Eve and you hear wrapping paper in the other room so you hit a lil jig", "When your grandma slide you 20 dollars and says don't tell your cousins so you hit a lil jig", "When you get a game for Christmas but the console still updating so you hit a sick lil jig while you wait", "When the whole family asking about your grades at Christmas dinner so you gotta hit some emotes before its your turn 😂", "When you trip in the hallway but nobody saw it so you hit a lil jig to let everyone know u ight", "When you finally beat that one level after 2 hours so you hit a sick lil jig to let gang know", "When yo sister eat your leftovers but mom made more so you hit a lil jig in the kitchen", "When the wifi comes back after 3 days so you hit a lil jig to let everyone know you good", "When yo mom says clean your room before she gets back so you gotta hit some emotes before she checks 😂", "When you stay up till 3am on winter break and nobody can stop you so you hit a sick lil jig", "When the dentist asks if you been flossing and you say yes so you hit a lil jig to look confident", "When your dad says hand me that and points at nothing so you hit a sick lil jig while you figure it out", "When you realize winter break almost over and you ain't do the homework so you gotta hit some emotes to cope 😂", "When the substitute can't say your name but you answer anyway so you hit a lil jig", "When you on call with gang and yo mom walk in so you hit a sick lil jig to act normal", "When you check your bank account after Christmas but grandma money still there so you hit a lil jig"];
+setupMyCaption($("#capFields"), { getCaptions: () => [...new Set([...(state.jigs || []).map((m) => m?.caption), ...STARTER_CAPS].filter(Boolean))] });
 function seg(id, key) {
   const btns = $$(`#${id} button`);
   btns.forEach((b) => {
@@ -848,4 +855,4 @@ seg("lenSeg", "length");
 renderIdeas();
 $("#libCount").textContent = state.scripts.length;
 route();
-if (!cfg.key && cfg.provider === "gemini") setTimeout(() => openSettings(), 400);
+if (!cfg.key && cfg.provider === "gemini" && state.mode !== "mycap") setTimeout(() => openSettings(), 400);   // captioning your own video needs no key

@@ -1,10 +1,10 @@
 // Story Agent: Video Studio. Turns a script into a vertical video right in the browser:
 // a plan for the pictures, a voiceover (free Gemini voice), pictures (AI, your own, or text cards),
 // timing, an animated preview, and an MP4 export. Every step shows live progress and logs what happened.
-import { VOICES, VOICE_STYLE, OLD_VOICE_STYLES, ART_STYLE, artPlanPrompt, clipPrompt, directorPrompt, shotPrompt, dancePrompt } from "./prompts.js?v=1.17";
-import { createStage, VOCAB, normalizeDirection, danceBpm, DANCE_PRESETS } from "./anim3d.js?v=1.17";
-import { alignVoice } from "./align.js?v=1.17";
-import { changeVoice } from "./voicefx.js?v=1.17";
+import { VOICES, VOICE_STYLE, OLD_VOICE_STYLES, ART_STYLE, artPlanPrompt, clipPrompt, directorPrompt, shotPrompt, dancePrompt } from "./prompts.js?v=1.18";
+import { createStage, VOCAB, normalizeDirection, danceBpm, DANCE_PRESETS } from "./anim3d.js?v=1.18";
+import { alignVoice } from "./align.js?v=1.18";
+import { changeVoice } from "./voicefx.js?v=1.18";
 
 export function setupVideo(ctx) {
   const { $, $$, LS, log, copy, toast, esc, ask, cfg, GBASE, report, sleep, fmt, Cancelled, openScript, saveScript } = ctx;
